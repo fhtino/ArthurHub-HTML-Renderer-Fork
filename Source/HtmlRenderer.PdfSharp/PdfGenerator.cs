@@ -80,13 +80,9 @@ namespace TheArtOfDev.HtmlRenderer.PdfSharp
         /// <param name="stylesheet">the stylesheet source to parse</param>
         /// <param name="combineWithDefault">true - combine the parsed CSS data with default CSS data, false - return only the parsed CSS data</param>
         /// <returns>the parsed CSS data</returns>
-        public static Task<CssData> ParseStyleSheet(string stylesheet, bool combineWithDefault = true)
+        public static CssData ParseStyleSheet(string stylesheet, bool combineWithDefault = true)
         {
-            // CssData.Parse -> CssParser.ParseStyleSheet is not itself async yet (its @import resolution
-            // bridges into the async resource-loading pipeline synchronously for now - it's also called
-            // directly from several UI controls' public API, out of scope for this conversion) - wrapped
-            // in Task.FromResult here so this method's own shape matches the rest of this async-only API.
-            return Task.FromResult(CssData.Parse(PdfSharpAdapter.Instance, stylesheet, combineWithDefault));
+            return CssData.Parse(PdfSharpAdapter.Instance, stylesheet, combineWithDefault);
         }
 
         /// <summary>
@@ -99,12 +95,12 @@ namespace TheArtOfDev.HtmlRenderer.PdfSharp
         /// <param name="stylesheetLoad">optional: can be used to overwrite stylesheet resolution logic</param>
         /// <param name="imageLoad">optional: can be used to overwrite image resolution logic</param>
         /// <returns>the generated image of the HTML</returns>
-        public static async Task<PdfDocument> GeneratePdf(string html, PageSize pageSize, int margin = 20, CssData cssData = null, EventHandler<HtmlStylesheetLoadEventArgs> stylesheetLoad = null, EventHandler<HtmlImageLoadEventArgs> imageLoad = null)
+        public static async Task<PdfDocument> GeneratePdfAsync(string html, PageSize pageSize, int margin = 20, CssData cssData = null, EventHandler<HtmlStylesheetLoadEventArgs> stylesheetLoad = null, EventHandler<HtmlImageLoadEventArgs> imageLoad = null)
         {
             var config = new PdfGenerateConfig();
             config.PageSize = pageSize;
             config.SetMargins(margin);
-            return await GeneratePdf(html, config, cssData, stylesheetLoad, imageLoad).ConfigureAwait(false);
+            return await GeneratePdfAsync(html, config, cssData, stylesheetLoad, imageLoad).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -116,13 +112,16 @@ namespace TheArtOfDev.HtmlRenderer.PdfSharp
         /// <param name="stylesheetLoad">optional: can be used to overwrite stylesheet resolution logic</param>
         /// <param name="imageLoad">optional: can be used to overwrite image resolution logic</param>
         /// <returns>the generated image of the HTML</returns>
-        public static async Task<PdfDocument> GeneratePdf(string html, PdfGenerateConfig config, CssData cssData = null, EventHandler<HtmlStylesheetLoadEventArgs> stylesheetLoad = null, EventHandler<HtmlImageLoadEventArgs> imageLoad = null)
+        public static async Task<PdfDocument> GeneratePdfAsync(string html, PdfGenerateConfig config, CssData cssData = null, EventHandler<HtmlStylesheetLoadEventArgs> stylesheetLoad = null, EventHandler<HtmlImageLoadEventArgs> imageLoad = null)
         {
+            // validate the page area before creating the document
+            ResolvePageSizes(config);
+
             // create PDF document to render the HTML into
             var document = new PdfDocument();
 
             // add rendered PDF pages to document
-            await AddPdfPages(document, html, config, cssData, stylesheetLoad, imageLoad).ConfigureAwait(false);
+            await AddPdfPagesAsync(document, html, config, cssData, stylesheetLoad, imageLoad).ConfigureAwait(false);
 
             return document;
         }
@@ -138,12 +137,12 @@ namespace TheArtOfDev.HtmlRenderer.PdfSharp
         /// <param name="stylesheetLoad">optional: can be used to overwrite stylesheet resolution logic</param>
         /// <param name="imageLoad">optional: can be used to overwrite image resolution logic</param>
         /// <returns>the generated image of the HTML</returns>
-        public static Task AddPdfPages(PdfDocument document, string html, PageSize pageSize, int margin = 20, CssData cssData = null, EventHandler<HtmlStylesheetLoadEventArgs> stylesheetLoad = null, EventHandler<HtmlImageLoadEventArgs> imageLoad = null)
+        public static Task AddPdfPagesAsync(PdfDocument document, string html, PageSize pageSize, int margin = 20, CssData cssData = null, EventHandler<HtmlStylesheetLoadEventArgs> stylesheetLoad = null, EventHandler<HtmlImageLoadEventArgs> imageLoad = null)
         {
             var config = new PdfGenerateConfig();
             config.PageSize = pageSize;
             config.SetMargins(margin);
-            return AddPdfPages(document, html, config, cssData, stylesheetLoad, imageLoad);
+            return AddPdfPagesAsync(document, html, config, cssData, stylesheetLoad, imageLoad);
         }
 
         /// <summary>
@@ -156,22 +155,9 @@ namespace TheArtOfDev.HtmlRenderer.PdfSharp
         /// <param name="stylesheetLoad">optional: can be used to overwrite stylesheet resolution logic</param>
         /// <param name="imageLoad">optional: can be used to overwrite image resolution logic</param>
         /// <returns>the generated image of the HTML</returns>
-        public static async Task AddPdfPages(PdfDocument document, string html, PdfGenerateConfig config, CssData cssData = null, EventHandler<HtmlStylesheetLoadEventArgs> stylesheetLoad = null, EventHandler<HtmlImageLoadEventArgs> imageLoad = null)
+        public static async Task AddPdfPagesAsync(PdfDocument document, string html, PdfGenerateConfig config, CssData cssData = null, EventHandler<HtmlStylesheetLoadEventArgs> stylesheetLoad = null, EventHandler<HtmlImageLoadEventArgs> imageLoad = null)
         {
-            XSize orgPageSize;
-            // get the size of each page to layout the HTML in
-            if (config.PageSize != PageSize.Undefined)
-                orgPageSize = PageSizeConverter.ToSize(config.PageSize);
-            else
-                orgPageSize = config.ManualPageSize;
-
-            if (config.PageOrientation == PageOrientation.Landscape)
-            {
-                // invert pagesize for landscape
-                orgPageSize = new XSize(orgPageSize.Height, orgPageSize.Width);
-            }
-
-            var pageSize = new XSize(orgPageSize.Width - config.MarginLeft - config.MarginRight, orgPageSize.Height - config.MarginTop - config.MarginBottom);
+            var (orgPageSize, pageSize) = ResolvePageSizes(config);
 
             if (!string.IsNullOrEmpty(html))
             {
@@ -184,7 +170,7 @@ namespace TheArtOfDev.HtmlRenderer.PdfSharp
 
                     container.Location = new XPoint(config.MarginLeft, config.MarginTop);
                     container.MaxSize = new XSize(pageSize.Width, 0);
-                    await container.SetHtml(html, cssData).ConfigureAwait(false);
+                    await container.SetHtmlAsync(html, cssData).ConfigureAwait(false);
                     container.PageSize = pageSize;
                     container.MarginBottom = config.MarginBottom;
                     container.MarginLeft = config.MarginLeft;
@@ -225,6 +211,41 @@ namespace TheArtOfDev.HtmlRenderer.PdfSharp
         #region Private/Protected methods
 
         /// <summary>
+        /// Resolve the page size and the printable area left after the margins, and reject an empty or negative printable area
+        /// with a message that names the values involved.
+        /// </summary>
+        private static (XSize OrgPageSize, XSize PrintableSize) ResolvePageSizes(PdfGenerateConfig config)
+        {
+            if (config == null)
+                throw new ArgumentNullException(nameof(config));
+
+            XSize orgPageSize;
+            // get the size of each page to layout the HTML in
+            if (config.PageSize != PageSize.Undefined)
+                orgPageSize = PageSizeConverter.ToSize(config.PageSize);
+            else
+                orgPageSize = config.ManualPageSize;
+
+            if (config.PageOrientation == PageOrientation.Landscape)
+            {
+                // invert pagesize for landscape
+                orgPageSize = new XSize(orgPageSize.Height, orgPageSize.Width);
+            }
+
+            double contentWidth = orgPageSize.Width - config.MarginLeft - config.MarginRight;
+            double contentHeight = orgPageSize.Height - config.MarginTop - config.MarginBottom;
+            // Nothing can be laid out in a zero area, and a zero height turns pagination off, NaN fails the check as well
+            if (!(contentWidth > 0) || !(contentHeight > 0))
+            {
+                throw new ArgumentException(
+                    FormattableString.Invariant($"The margins leave no page area ({contentWidth:0.##} x {contentHeight:0.##} points): page size {orgPageSize.Width:0.##} x {orgPageSize.Height:0.##}, margins left {config.MarginLeft}, right {config.MarginRight}, top {config.MarginTop}, bottom {config.MarginBottom}."),
+                    nameof(config));
+            }
+
+            return (orgPageSize, new XSize(contentWidth, contentHeight));
+        }
+
+        /// <summary>
         /// Handle HTML links by create PDF Documents link either to external URL or to another page in the document.
         /// </summary>
         private static void HandleLinks(PdfDocument document, HtmlContainer container, XSize orgPageSize, FragmentTree tree)
@@ -256,15 +277,11 @@ namespace TheArtOfDev.HtmlRenderer.PdfSharp
                     if (link.IsAnchor)
                     {
                         // create link to another page in the document
-                        var anchorRect = container.GetElementRectangle(link.AnchorId);
-                        if (anchorRect.HasValue)
+                        var anchorPageIdx = AnchorPage(container, tree, slotToPage, link.AnchorId);
+                        // document links to the same page as the link is not allowed
+                        if (anchorPageIdx.HasValue && pageIndex != anchorPageIdx.Value)
                         {
-                            var anchorSlot = SlotContaining(tree, anchorRect.Value.Top);
-                            // document links to the same page as the link is not allowed
-                            if (anchorSlot.HasValue && slotToPage.TryGetValue(anchorSlot.Value, out var anchorPageIdx) && pageIndex != anchorPageIdx)
-                            {
-                                document.Pages[pageIndex].AddDocumentLink(new PdfRectangle(xRect), anchorPageIdx + 1); // PdfSharp page numbers are one-based
-                            }
+                            document.Pages[pageIndex].AddDocumentLink(new PdfRectangle(xRect), anchorPageIdx.Value + 1); // PdfSharp page numbers are one-based
                         }
                     }
                     else
@@ -281,6 +298,22 @@ namespace TheArtOfDev.HtmlRenderer.PdfSharp
         /// or null if it falls in no materialized fragmentainer's band (e.g. an anchor inside a
         /// content-empty page slot that was skipped, or past the end of the document).
         /// </summary>
+        /// <summary>
+        /// The PDF page index the fragment of an anchor link points to, null if it points nowhere.
+        /// </summary>
+        /// <remarks>
+        /// An empty fragment, and top without an element of that id, is the top of the document, HTML 7.4.6.4.
+        /// </remarks>
+        private static int? AnchorPage(HtmlContainer container, FragmentTree tree, Dictionary<int, int> slotToPage, string fragment)
+        {
+            var anchorRect = fragment.Length > 0 ? container.GetElementRectangle(fragment) : null;
+            if (!anchorRect.HasValue)
+                return fragment.Length == 0 || string.Equals(fragment, "top", StringComparison.OrdinalIgnoreCase) ? 0 : null;
+
+            var anchorSlot = SlotContaining(tree, anchorRect.Value.Top);
+            return anchorSlot.HasValue && slotToPage.TryGetValue(anchorSlot.Value, out var anchorPageIdx) ? anchorPageIdx : null;
+        }
+
         private static int? SlotContaining(FragmentTree tree, double y)
         {
             foreach (var fragmentainer in tree.Fragmentainers)

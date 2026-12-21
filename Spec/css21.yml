@@ -362,6 +362,7 @@ sections:
     status: partial
     gaps:
       - The first display:none child of an inline-block is moved out of it, next to the anonymous block box around the inline-block
+      - A block in an inline nested in another inline ends up after the content that follows it when an inline holds only the block, or when another block follows later
   visuren.html#inline-boxes:
     title: 9.2.2 Inline-level elements and inline boxes
     status: partial
@@ -375,7 +376,9 @@ sections:
     status: n/a
   visuren.html#display-prop:
     title: 9.2.4 The 'display' property
-    status: supported
+    status: partial
+    gaps:
+      - "'display: none' on a table row or row group is ignored, the row is still laid out and painted"
   visuren.html#positioning-scheme:
     title: 9.3 Positioning schemes
     status: partial
@@ -402,6 +405,7 @@ sections:
     gaps:
       - The start padding, border and margin of an inline box are repeated at the start of every line it's split onto
       - A word wider than the line box starts a new line, leaving an empty line above it
+      - An inline box whose content only starts on the next line after a wrap gets a border box that begins at the start of that line instead of after its start margin
   visuren.html#relative-positioning:
     title: 9.4.3 Relative positioning
     status: partial
@@ -420,7 +424,9 @@ sections:
     status: partial
     gaps:
       - Successive right floats overlap instead of stacking side by side
-      - A float that doesn't fit next to the previous ones moves below the lowest of them instead of as high as possible
+      - A right float overlaps earlier left floats instead of moving below the ones it doesn't fit next to
+      - A left float overlaps the left margin of an earlier right float instead of moving below it, unless that margin reaches the left float's left edge
+      - A left float that doesn't fit next to earlier left floats moves below the lowest of them instead of as high as possible
       - A right float in a block narrower than its block formatting context is placed against an earlier right float outside that block, past its containing block's right edge
   visuren.html#flow-control:
     title: 9.5.2 Controlling flow next to floats
@@ -490,6 +496,7 @@ sections:
     status: partial
     gaps:
       - Widths in units other than px and % are ignored, the image keeps its intrinsic width
+      - A zero 'width' is ignored, the image keeps its intrinsic width
   visudet.html#blockwidth:
     title: 10.3.3 Block-level, non-replaced elements in normal flow
     status: partial
@@ -505,7 +512,7 @@ sections:
     title: 10.3.5 Floating, non-replaced elements
     status: partial
     gaps:
-      - The shrink-to-fit width of an auto width float is computed before its content is measured, on the first layout it's 0 or NaN and the text wraps after every word
+      - The shrink-to-fit width of a float around a table with row groups leaves out the border spacing between the columns
   visudet.html#float-replaced-width:
     title: 10.3.6 Floating, replaced elements
     status: supported
@@ -514,7 +521,6 @@ sections:
     status: partial
     gaps:
       - With 'left' and 'right' set, an auto width is 0 instead of filling the space between them
-      - The shrink-to-fit width of an auto width box is computed before its content is measured, on the first layout it's 0 or NaN
       - With 'left', 'right' and 'width' set, auto margins compute to 0 instead of centering the box
       - With 'left' and 'right' auto, the box is placed at the containing block's content edge instead of its static position
   visudet.html#abs-replaced-width:
@@ -533,7 +539,9 @@ sections:
     status: partial
     gaps:
       - "'min-width' is ignored"
-      - "'max-width' only applies to images, it's ignored on non-replaced boxes"
+      - "'max-width' only applies to images and tables, it's ignored on other non-replaced boxes"
+      - "On an image with a 'height', 'max-width' is ignored, the width follows the intrinsic ratio"
+      - "A zero 'max-width' is ignored on an image"
   visudet.html#the-height-property:
     title: 10.5 Content height
     status: partial
@@ -549,6 +557,7 @@ sections:
     status: partial
     gaps:
       - Vertical padding and border of an inline box can push the line's content down and make the line box taller
+      - The border box of an inline box extends below its content by the top padding instead of the bottom padding
   visudet.html#inline-replaced-height:
     title: 10.6.2 Inline replaced elements, block-level replaced elements in normal flow, 'inline-block' replaced elements in normal flow and floating replaced elements
     status: partial
@@ -590,6 +599,7 @@ sections:
       - Images are aligned with the top of the line instead of sitting on the baseline
       - Vertical margins of an inline-block don't make the line box taller
       - "'line-height' on an inline box is ignored, only the block's own 'line-height' sizes the line"
+      - "Text raised by 'vertical-align: super' sticks out above the line box instead of making it taller"
   visudet.html#leading:
     title: 10.8.1 Leading and half-leading
     status: partial
@@ -600,7 +610,8 @@ sections:
       - "A percentage line-height computes to 0 instead of a percentage of the font size, so the line gets the height of 'normal'"
       - A number is inherited as the parent's computed length instead of the number
       - "'vertical-align' top, bottom, middle, text-top, text-bottom, lengths and percentages are treated as 'baseline'"
-      - "'vertical-align: sub' and 'super' both move the text to the top of the line"
+      - "'vertical-align: sub' and 'super' only move text directly inside the box, e.g. generated content, the text of an element like <sub> stays at the top of the line"
+      - "'vertical-align: sub' lowers the text by half its height from the top of the lowest box on the line, so a subscript in a smaller font ends up above the parent's baseline"
   visufx.html#q11.0:
     title: 11 Visual effects
     status: partial
@@ -729,12 +740,14 @@ sections:
       - "'page-break-after: avoid' isn't honored when the next box's first child moves to the next page through margin truncation"
       - "At a forced break the previous box's 'margin-bottom' isn't set to 0, it collapses with 'margin-top' at the top of the new page"
       - The top margin of an hr isn't set to 0 at an unforced page break
+      - "An 'orphans' value larger than the lines a page holds isn't dropped, the paragraph's lines run past the page bottom and the lines after the next break overlap them"
   page.html#forced:
     title: 13.3.4 Forced page breaks
     status: partial
     gaps:
       - A forced break before a first child is dropped instead of breaking before its ancestors, which meet at the same margin
       - "A forced 'page-break-after' on a last child doesn't break before its parent's next sibling"
+      - A box after a forced break whose top margin crosses the page boundary skips a page, it lands on the page after the next
   page.html#best-page-breaks:
     title: 13.3.5 "Best" page breaks
     status: supported
@@ -845,6 +858,8 @@ sections:
     gaps:
       - "The initial value acts as 'left' also when 'direction' is 'rtl'"
       - "'justify' stretches preserved white space in 'pre' and 'pre-wrap' text"
+      - "'right' and 'center' leave out the end padding and border of an inline box at the end of the line, so they stick out past the content edge"
+      - "'justify' also stretches within a word that is split by an inline element or after a hyphen, e.g. HTML<b>rend</b>erer and non-public"
   text.html#decoration:
     title: 16.3 Decoration
     status: partial
@@ -906,6 +921,7 @@ sections:
       - Consecutive children of a table or row group that aren't rows each get their own anonymous row instead of sharing one
       - Misparented rows, row groups, columns and captions don't get an anonymous table
       - Anonymous wrappers are appended as the parent's last child instead of taking the place of the boxes they wrap
+      - The cells that follow a non-cell child of a row are moved into its anonymous cell
   tables.html#columns:
     title: 17.3 Columns
     status: partial
@@ -946,6 +962,8 @@ sections:
     gaps:
       - A column group's 'width' doesn't widen its columns
       - The caption's minimum width doesn't widen the table
+      - A spanning cell that isn't the first in its row narrows the column before it below its content width
+      - A spanning cell over a column that is already wider than the others can end up narrower than its content
   tables.html#height-layout:
     title: 17.5.3 Table height algorithms
     status: partial

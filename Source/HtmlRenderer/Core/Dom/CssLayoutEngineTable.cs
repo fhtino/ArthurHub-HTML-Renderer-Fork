@@ -12,6 +12,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using TheArtOfDev.HtmlRenderer.Adapters;
 using TheArtOfDev.HtmlRenderer.Adapters.Entities;
 using TheArtOfDev.HtmlRenderer.Core.Entities;
@@ -141,7 +142,7 @@ namespace TheArtOfDev.HtmlRenderer.Core.Dom
         /// </summary>
         private void Layout(RGraphics g)
         {
-            MeasureWords(_tableBox, g);
+            _tableBox.MeasureDescendantWords(g);
 
             // get the table boxes into the proper fields
             AssignBoxKinds();
@@ -293,8 +294,9 @@ namespace TheArtOfDev.HtmlRenderer.Core.Dom
             }
             else
             {
+                // A cell takes as many columns as its colspan, HTML 4.9.12.1
                 foreach (CssBox b in _allRows)
-                    _columnCount = Math.Max(_columnCount, b.Boxes.Count);
+                    _columnCount = Math.Max(_columnCount, b.Boxes.Sum(cell => Math.Max(GetColSpan(cell), 1)));
             }
 
             //Initialize column widths array with NaNs
@@ -601,11 +603,13 @@ namespace TheArtOfDev.HtmlRenderer.Core.Dom
         /// <param name="g"></param>
         private void LayoutCells(RGraphics g)
         {
-            double startx = Math.Max(_tableBox.ClientLeft + GetHorizontalSpacing(), 0);
-            double starty = Math.Max(_tableBox.ClientTop + GetVerticalSpacing(), 0);
+            // The -1 spacing of collapsed borders mustn't move the cells out of the container
+            var origin = _tableBox.HtmlContainer?.Location ?? RPoint.Empty;
+            double startx = Math.Max(_tableBox.ClientLeft + GetHorizontalSpacing(), origin.X);
+            double starty = Math.Max(_tableBox.ClientTop + GetVerticalSpacing(), origin.Y);
             double cury = starty;
             double maxRight = startx;
-            double maxBottom = 0f;
+            double maxBottom = starty;
             int currentrow = 0;
 
             // HTML's align attribute on the table ends up in text-align
@@ -888,23 +892,6 @@ namespace TheArtOfDev.HtmlRenderer.Core.Dom
             }
 
             return false;
-        }
-
-        /// <summary>
-        /// Recursively measures words inside the box
-        /// </summary>
-        /// <param name="box">the box to measure</param>
-        /// <param name="g">Device to use</param>
-        private static void MeasureWords(CssBox box, RGraphics g)
-        {
-            if (box != null)
-            {
-                foreach (var childBox in box.Boxes)
-                {
-                    childBox.MeasureWordsSize(g);
-                    MeasureWords(childBox, g);
-                }
-            }
         }
 
         /// <summary>

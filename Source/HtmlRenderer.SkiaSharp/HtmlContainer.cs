@@ -160,7 +160,7 @@ namespace TheArtOfDev.HtmlRenderer.SkiaSharp
 
         /// <summary>
         /// The CSS media type <c>@media</c> rules are evaluated against, <c>"screen"</c> by default.
-        /// Set it before <see cref="SetHtml"/>.
+        /// Set it before <see cref="SetHtmlAsync"/>.
         /// </summary>
         public string MediaType
         {
@@ -197,9 +197,9 @@ namespace TheArtOfDev.HtmlRenderer.SkiaSharp
         /// </summary>
         /// <param name="htmlSource">the html to init with, init empty if not given</param>
         /// <param name="baseCssData">optional: the stylesheet to init with, init default if not given</param>
-        public Task SetHtml(string htmlSource, CssData baseCssData = null)
+        public Task SetHtmlAsync(string htmlSource, CssData baseCssData = null)
         {
-            return _htmlContainerInt.SetHtml(htmlSource, baseCssData);
+            return _htmlContainerInt.SetHtmlAsync(htmlSource, baseCssData);
         }
 
         /// <summary>

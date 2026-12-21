@@ -32,7 +32,7 @@ sections:
     title: '3.1.3 Maximum Size Properties: the max-width, max-height, max-inline-size, and max-block-size properties'
     status: partial
     gaps:
-      - "'max-width' only applies to images and 'max-height' doesn't apply to them, see CSS 2.1 10.4 and 10.7"
+      - "'max-width' only applies to images and tables, 'max-height' doesn't apply to images, see CSS 2.1 10.4 and 10.7"
       - "'max-inline-size' and 'max-block-size' are ignored"
   '#sizing-values':
     title: '3.2 Sizing Values: the <length-percentage>, auto | none, stretch, min-content, max-content, and fit-content values'
@@ -74,7 +74,6 @@ sections:
     title: 5.1 Intrinsic Sizes
     status: partial
     gaps:
-      - The fit-content width of an auto width float is computed before its content is measured, see CSS 2.1 10.3.5
       - An auto width inline-block wider than the line wraps across lines instead of shrinking, see CSS 2.1 10.3.9
   '#intrinsic-contribution':
     title: 5.2 Intrinsic Contributions

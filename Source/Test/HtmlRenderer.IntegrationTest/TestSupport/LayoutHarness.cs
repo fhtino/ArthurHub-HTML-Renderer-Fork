@@ -3,6 +3,7 @@ using System.Drawing.Imaging;
 using TheArtOfDev.HtmlRenderer.Adapters.Entities;
 using TheArtOfDev.HtmlRenderer.Core;
 using TheArtOfDev.HtmlRenderer.Core.Dom;
+using TheArtOfDev.HtmlRenderer.Core.Entities;
 using TheArtOfDev.HtmlRenderer.WinForms.Adapters;
 
 namespace HtmlRenderer.IntegrationTest.TestSupport;
@@ -25,7 +26,7 @@ internal static class LayoutHarness
     /// Lays <paramref name="html"/> out at <paramref name="maxWidth"/> x <paramref name="maxHeight"/> pixels.
     /// </summary>
     /// <param name="prepare">
-    /// Optional: run against the parsed box tree's root after <c>SetHtml</c> and before layout, for a test that
+    /// Optional: run against the parsed box tree's root after <c>SetHtmlAsync</c> and before layout, for a test that
     /// has to put something in the tree the parser cannot produce.
     /// </param>
     /// <param name="margin">
@@ -49,7 +50,7 @@ internal static class LayoutHarness
         };
         container.SetMargins((int)margin);
 
-        container.SetHtml(html);
+        container.SetHtmlAsync(html);
 
         if (prepare is not null)
         {
@@ -57,14 +58,38 @@ internal static class LayoutHarness
             prepare(container.Root!);
         }
 
-        using var bitmap = new Bitmap(1, 1, PixelFormat.Format32bppArgb);
-        using var g = Graphics.FromImage(bitmap);
-        using var graphics = new GraphicsAdapter(g, false);
-        container.PerformLayout(graphics);
+        PerformLayout(container);
 
         Assert.IsNotNull(container.Root);
 
         return (container.Root!, container);
+    }
+
+    /// <summary>Runs one layout pass of <paramref name="container"/>, e.g. a second one after <see cref="Layout"/>.</summary>
+    internal static void PerformLayout(HtmlContainerInt container)
+    {
+        // CssBox.PerformLayout reports exceptions instead of throwing them
+        var layoutErrors = new List<string>();
+        void OnRenderError(object? sender, HtmlRenderErrorEventArgs e)
+        {
+            if (e.Type == HtmlRenderErrorType.Layout)
+                layoutErrors.Add(e.Message + ": " + e.Exception);
+        }
+
+        container.RenderError += OnRenderError;
+        try
+        {
+            using var bitmap = new Bitmap(1, 1, PixelFormat.Format32bppArgb);
+            using var g = Graphics.FromImage(bitmap);
+            using var graphics = new GraphicsAdapter(g, false);
+            container.PerformLayout(graphics);
+        }
+        finally
+        {
+            container.RenderError -= OnRenderError;
+        }
+
+        Assert.IsEmpty(layoutErrors, string.Join(Environment.NewLine, layoutErrors));
     }
 
     /// <summary>Wraps a body fragment in a minimal document, so a test can state only the markup it cares about.</summary>

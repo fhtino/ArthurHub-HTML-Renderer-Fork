@@ -80,7 +80,7 @@ namespace TheArtOfDev.HtmlRenderer.SkiaSharp
                         container.MediaType = "print";
                         container.Location = new SKPoint(marginLeft, marginTop);
                         container.MaxSize = new SKSize((float)contentSize.Width, 0);
-                        await container.SetHtml(html, cssData).ConfigureAwait(false);
+                        await container.SetHtmlAsync(html, cssData).ConfigureAwait(false);
 
                         var containerInt = container.HtmlContainerInt;
                         containerInt.PageSize = contentSize;

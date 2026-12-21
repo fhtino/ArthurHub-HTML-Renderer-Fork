@@ -238,14 +238,21 @@ namespace TheArtOfDev.HtmlRenderer.WinForms
         /// </summary>
         protected virtual void OnToolTipPopup(PopupEventArgs e)
         {
+            // Shown for a window that isn't a control, there's no control to measure the html with
+            if (e.AssociatedControl == null)
+            {
+                e.Cancel = true;
+                return;
+            }
+
             //Create fragment container
             var cssClass = string.IsNullOrEmpty(_tooltipCssClass) ? null : string.Format(" class=\"{0}\"", _tooltipCssClass);
             var toolipHtml = string.Format("<div{0}>{1}</div>", cssClass, GetToolTip(e.AssociatedControl));
-            // Bridges into the async HtmlContainer.SetHtml from this synchronous event handler.
+            // Bridges into the async HtmlContainer.SetHtmlAsync from this synchronous event handler.
             // Deliberately, permanently blocking: WinForms' ToolTip.Popup is a synchronous framework
             // callback with no async variant - e.ToolTipSize must be set before this method returns or
             // the tooltip won't position correctly, so there is no way to make this fire-and-forget.
-            _htmlContainer.SetHtml(toolipHtml, _baseCssData).GetAwaiter().GetResult();
+            _htmlContainer.SetHtmlAsync(toolipHtml, _baseCssData).GetAwaiter().GetResult();
             _htmlContainer.MaxSize = MaximumSize;
 
             //Measure size of the container
@@ -406,22 +413,21 @@ namespace TheArtOfDev.HtmlRenderer.WinForms
             Draw -= OnToolTipDraw;
             Disposed -= OnToolTipDisposed;
 
+            if (_linkHandlingTimer != null)
+            {
+                _linkHandlingTimer.Tick -= OnLinkHandlingTimerTick;
+                _linkHandlingTimer.Dispose();
+                _linkHandlingTimer = null;
+            }
+
             if (_htmlContainer != null)
             {
+                _htmlContainer.LinkClicked -= OnLinkClicked;
                 _htmlContainer.RenderError -= OnRenderError;
                 _htmlContainer.StylesheetLoad -= OnStylesheetLoad;
                 _htmlContainer.ImageLoad -= OnImageLoad;
                 _htmlContainer.Dispose();
                 _htmlContainer = null;
-            }
-
-            if (_linkHandlingTimer != null)
-            {
-                _linkHandlingTimer.Dispose();
-                _linkHandlingTimer = null;
-
-                if (_htmlContainer != null)
-                    _htmlContainer.LinkClicked -= OnLinkClicked;
             }
         }
 

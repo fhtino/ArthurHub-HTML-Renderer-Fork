@@ -45,12 +45,13 @@ namespace TheArtOfDev.HtmlRenderer.Adapters
         /// <summary>
         /// cache of brush color to brush instance
         /// </summary>
+        /// <remarks>The adapter is shared by every container, the caches are locked on themselves.</remarks>
         private readonly Dictionary<RColor, RBrush> _brushesCache = new Dictionary<RColor, RBrush>();
 
         /// <summary>
-        /// cache of pen color to pen instance
+        /// cache of pens, a cached pen is never changed, since another thread may be drawing with it
         /// </summary>
-        private readonly Dictionary<RColor, RPen> _penCache = new Dictionary<RColor, RPen>();
+        private readonly Dictionary<(RColor Color, double Width, RDashStyle DashStyle), RPen> _penCache = new Dictionary<(RColor, double, RDashStyle), RPen>();
 
         /// <summary>
         /// cache of all the font used not to create same font again and again
@@ -58,8 +59,8 @@ namespace TheArtOfDev.HtmlRenderer.Adapters
         private readonly FontsHandler _fontsHandler;
 
         /// <summary>
-        /// Dedup cache for <see cref="AddFontFace"/>, keyed by the resolved resource's absolute URI - since
-        /// the orchestrator re-runs <c>@font-face</c> registration on every <c>SetHtml</c> and this adapter
+        /// Dedup cache for <see cref="AddFontFaceAsync"/>, keyed by the resolved resource's absolute URI - since
+        /// the orchestrator re-runs <c>@font-face</c> registration on every <c>SetHtmlAsync</c> and this adapter
         /// is a process-wide singleton, re-registering the same face's bytes with the platform text engine
         /// on every call would leak native font handles (WinForms' <c>PrivateFontCollection.AddMemoryFont</c>/
         /// WPF's <c>AddFontMemResourceEx</c> both register a *new* resource each call, even for identical
@@ -190,7 +191,7 @@ namespace TheArtOfDev.HtmlRenderer.Adapters
         /// </summary>
         /// <param name="uri">the resource URI, already resolved to absolute against <see cref="BaseUri"/> or a <c>&lt;base href&gt;</c> element</param>
         /// <returns>the resolved resource, or null if it could not be resolved</returns>
-        public Task<RNetworkResponse> GetResourceStream(RUri uri)
+        public Task<RNetworkResponse> GetResourceStreamAsync(RUri uri)
         {
             // Without local file access BaseUri can be null and a relative reference stays relative.
             // RUri.Scheme throws on it and the loaders don't check, so it's answered as unresolved here.
@@ -202,7 +203,7 @@ namespace TheArtOfDev.HtmlRenderer.Adapters
             if (uri.Scheme == "data")
             {
                 var dataLoader = NetworkLoader as DataUriNetworkLoader ?? new DataUriNetworkLoader();
-                return dataLoader.GetResourceStream(uri);
+                return dataLoader.GetResourceStreamAsync(uri);
             }
 
             if (uri.Scheme == "file")
@@ -215,16 +216,16 @@ namespace TheArtOfDev.HtmlRenderer.Adapters
                 }
 
                 var fileLoader = NetworkLoader as FileUriNetworkLoader ?? InternalFileLoader;
-                return fileLoader.GetResourceStream(uri);
+                return fileLoader.GetResourceStreamAsync(uri);
             }
 
             if (uri.Scheme == EmbeddedResourceNetworkLoader.Scheme)
             {
                 var embeddedLoader = NetworkLoader as EmbeddedResourceNetworkLoader ?? InternalEmbeddedResourceLoader;
-                return embeddedLoader.GetResourceStream(uri);
+                return embeddedLoader.GetResourceStreamAsync(uri);
             }
 
-            return NetworkLoader.GetResourceStream(uri);
+            return NetworkLoader.GetResourceStreamAsync(uri);
         }
 
         /// <summary>
@@ -256,18 +257,36 @@ namespace TheArtOfDev.HtmlRenderer.Adapters
         }
 
         /// <summary>
-        /// Get cached pen instance for the given color.
+        /// Get cached solid pen instance for the given color, 1 wide.
         /// </summary>
         /// <param name="color">the color to get pen for</param>
-        /// <returns>pen instance</returns>
+        /// <returns>pen instance, don't change it</returns>
         public RPen GetPen(RColor color)
         {
-            RPen pen;
-            if (!_penCache.TryGetValue(color, out pen))
+            return GetPen(color, 1, RDashStyle.Solid);
+        }
+
+        /// <summary>
+        /// Get cached pen instance for the given color, width and dash style.
+        /// </summary>
+        /// <param name="color">the color to get pen for</param>
+        /// <param name="width">the width of the pen</param>
+        /// <param name="dashStyle">the dash style of the pen</param>
+        /// <returns>pen instance, don't change it</returns>
+        public RPen GetPen(RColor color, double width, RDashStyle dashStyle)
+        {
+            lock (_penCache)
             {
-                _penCache[color] = pen = CreatePen(color);
+                RPen pen;
+                if (!_penCache.TryGetValue((color, width, dashStyle), out pen))
+                {
+                    pen = CreatePen(color);
+                    pen.Width = width;
+                    pen.DashStyle = dashStyle;
+                    _penCache[(color, width, dashStyle)] = pen;
+                }
+                return pen;
             }
-            return pen;
         }
 
         /// <summary>
@@ -277,12 +296,15 @@ namespace TheArtOfDev.HtmlRenderer.Adapters
         /// <returns>brush instance</returns>
         public RBrush GetSolidBrush(RColor color)
         {
-            RBrush brush;
-            if (!_brushesCache.TryGetValue(color, out brush))
+            lock (_brushesCache)
             {
-                _brushesCache[color] = brush = CreateSolidBrush(color);
+                RBrush brush;
+                if (!_brushesCache.TryGetValue(color, out brush))
+                {
+                    _brushesCache[color] = brush = CreateSolidBrush(color);
+                }
+                return brush;
             }
-            return brush;
         }
 
         /// <summary>
@@ -320,7 +342,7 @@ namespace TheArtOfDev.HtmlRenderer.Adapters
 
         /// <summary>
         /// Check if the given font exists in the system by font family name, including the families
-        /// registered by <see cref="AddFontFace"/>. <see cref="Core.Parse.CssParser.ParseFontFamily"/> uses
+        /// registered by <see cref="AddFontFaceAsync"/>. <see cref="Core.Parse.CssParser.ParseFontFamily"/> uses
         /// it to pick the first available family of a <c>font-family</c> list.
         /// </summary>
         /// <param name="font">the font name to check</param>
@@ -356,7 +378,7 @@ namespace TheArtOfDev.HtmlRenderer.Adapters
 
         /// <summary>
         /// Loads one <c>url()</c> item of an <c>@font-face</c> <c>src</c> (CSS Fonts 4 §4.3.2) through
-        /// <see cref="GetResourceStream"/> and registers it as a face of <paramref name="familyName"/>.
+        /// <see cref="GetResourceStreamAsync"/> and registers it as a face of <paramref name="familyName"/>.
         /// </summary>
         /// <param name="familyName">the family name of the <c>@font-face</c> rule</param>
         /// <param name="uri">the absolute URI of the item</param>
@@ -369,12 +391,18 @@ namespace TheArtOfDev.HtmlRenderer.Adapters
         /// Virtual for the PdfSharp backend, which needs the font bytes for embedding and keeps the faces
         /// in its own font resolver.
         /// </remarks>
-        public virtual async Task<bool> AddFontFace(string familyName, RUri uri, int weight, bool isItalic, int stretch, IReadOnlyList<CodepointRange> ranges)
+        public virtual async Task<bool> AddFontFaceAsync(string familyName, RUri uri, int weight, bool isItalic, int stretch, IReadOnlyList<CodepointRange> ranges)
         {
             RFontFamily fontFamily;
-            if (!_fontFaceCache.TryGetValue(uri.AbsoluteUri, out fontFamily))
+            bool cached;
+            lock (_fontFaceCache)
             {
-                var networkResponse = await GetResourceStream(uri).ConfigureAwait(false);
+                cached = _fontFaceCache.TryGetValue(uri.AbsoluteUri, out fontFamily);
+            }
+
+            if (!cached)
+            {
+                var networkResponse = await GetResourceStreamAsync(uri).ConfigureAwait(false);
                 if (networkResponse == null || networkResponse.ResourceStream == null)
                 {
                     return false;
@@ -404,7 +432,14 @@ namespace TheArtOfDev.HtmlRenderer.Adapters
                     return false;
                 }
 
-                _fontFaceCache[uri.AbsoluteUri] = fontFamily;
+                lock (_fontFaceCache)
+                {
+                    // Another container may have loaded the same face in the mean time, keep the first
+                    if (_fontFaceCache.TryGetValue(uri.AbsoluteUri, out var existing))
+                        fontFamily = existing;
+                    else
+                        _fontFaceCache[uri.AbsoluteUri] = fontFamily;
+                }
             }
 
             _fontsHandler.AddFontFace(familyName, fontFamily, weight, isItalic, stretch, ranges);
@@ -417,7 +452,7 @@ namespace TheArtOfDev.HtmlRenderer.Adapters
         /// the registered families, not against full font names.
         /// </summary>
         /// <returns>false if there's no such family, the caller then tries the next item</returns>
-        /// <remarks>Virtual for the PdfSharp backend, see <see cref="AddFontFace"/>.</remarks>
+        /// <remarks>Virtual for the PdfSharp backend, see <see cref="AddFontFaceAsync"/>.</remarks>
         public virtual bool AddFontFaceFromLocalFamily(string familyName, string localFamilyName, int weight, bool isItalic, int stretch, IReadOnlyList<CodepointRange> ranges)
         {
             var localFamily = _fontsHandler.TryGetExistingFamily(localFamilyName);
@@ -457,7 +492,7 @@ namespace TheArtOfDev.HtmlRenderer.Adapters
         /// <returns>font instance, or null when <paramref name="codepoint"/> is given and no registered face covers it</returns>
         /// <remarks>
         /// Virtual so the PdfSharp backend can override it to bypass <see cref="FontsHandler"/>'s shared
-        /// registry entirely, for the same reason as <see cref="AddFontFace"/> - see its doc comment.
+        /// registry entirely, for the same reason as <see cref="AddFontFaceAsync"/> - see its doc comment.
         /// </remarks>
         public virtual RFont GetFont(string family, double size, RFontStyle style, int weight, int stretch, int? codepoint)
         {
@@ -652,7 +687,7 @@ namespace TheArtOfDev.HtmlRenderer.Adapters
 
         /// <summary>
         /// Registers the bytes of an <c>@font-face</c> font file with the platform text engine and returns
-        /// the family of the loaded face. Not called when <see cref="AddFontFace"/> is overridden.
+        /// the family of the loaded face. Not called when <see cref="AddFontFaceAsync"/> is overridden.
         /// </summary>
         /// <param name="fontBytes">the font file (TTF/OTF)</param>
         /// <param name="filePath">where the bytes came from, for diagnostics</param>

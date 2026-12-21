@@ -278,8 +278,15 @@ public sealed class CssBackgrounds3Tests
     {
         var g = PaintShapes("width:20px;height:20px;border-style:inset;border-width:10px;border-color:red blue");
 
-        var top = g.Log.OfType<RecordingGraphics.DrawPolygonCall>().Single(p => p.Points.All(pt => pt.Y <= 10));
+        var polygons = g.Log.OfType<RecordingGraphics.DrawPolygonCall>().ToList();
+        var top = polygons.Single(p => p.Points.All(pt => pt.Y <= 10));
         CollectionAssert.AreEquivalent(new[] { new RPoint(0, 0), new RPoint(40, 0), new RPoint(30, 10), new RPoint(10, 10) }, top.Points);
+        var right = polygons.Single(p => p.Points.All(pt => pt.X >= 30));
+        CollectionAssert.AreEquivalent(new[] { new RPoint(30, 10), new RPoint(40, 0), new RPoint(40, 40), new RPoint(30, 30) }, right.Points);
+        var bottom = polygons.Single(p => p.Points.All(pt => pt.Y >= 30));
+        CollectionAssert.AreEquivalent(new[] { new RPoint(10, 30), new RPoint(30, 30), new RPoint(40, 40), new RPoint(0, 40) }, bottom.Points);
+        var left = polygons.Single(p => p.Points.All(pt => pt.X <= 10));
+        CollectionAssert.AreEquivalent(new[] { new RPoint(0, 0), new RPoint(10, 10), new RPoint(10, 30), new RPoint(0, 40) }, left.Points);
     }
 
     [Ignore("Gap, see Spec/css-backgrounds-3.yml")]
@@ -382,7 +389,7 @@ public sealed class CssBackgrounds3Tests
             PageSize = new RSize(1000, 4000),
             AvoidAsyncImagesLoading = true
         };
-        container.SetHtml(PaintHarness.Wrap($"<div id='b' style='{style}'></div>")).GetAwaiter().GetResult();
+        container.SetHtmlAsync(PaintHarness.Wrap($"<div id='b' style='{style}'></div>")).GetAwaiter().GetResult();
 
         using (var layoutGraphics = new RecordingGraphics())
             container.PerformLayout(layoutGraphics);
@@ -404,48 +411,5 @@ public sealed class CssBackgrounds3Tests
         var g = new ShapeRecordingGraphics();
         PaintHarness.PaintBox(container, box, g);
         return g;
-    }
-
-    internal sealed record Arc(RPoint End, double RadiusX, double RadiusY);
-
-    internal sealed class ShapePath : RGraphicsPath
-    {
-        public List<RPoint> Points { get; } = [];
-        public List<Arc> Arcs { get; } = [];
-        public RColor? Brush { get; set; }
-        public RColor? Pen { get; set; }
-
-        public override void Start(double x, double y) => Points.Add(new RPoint(x, y));
-        public override void LineTo(double x, double y) => Points.Add(new RPoint(x, y));
-
-        public override void ArcTo(double x, double y, double radiusX, double radiusY, Corner corner)
-        {
-            Points.Add(new RPoint(x, y));
-            Arcs.Add(new Arc(new RPoint(x, y), radiusX, radiusY));
-        }
-
-        public override void Dispose() { }
-    }
-
-    /// <summary>Also records the paths, which <see cref="RecordingGraphics"/> drops.</summary>
-    internal sealed class ShapeRecordingGraphics : RecordingGraphics
-    {
-        public List<ShapePath> Paths { get; } = [];
-
-        public override RGraphicsPath GetGraphicsPath() => new ShapePath();
-
-        public override void DrawPath(RPen pen, RGraphicsPath path)
-        {
-            var shape = (ShapePath)path;
-            shape.Pen = pen is MockPen p ? p.Color : RColor.Empty;
-            Paths.Add(shape);
-        }
-
-        public override void DrawPath(RBrush brush, RGraphicsPath path)
-        {
-            var shape = (ShapePath)path;
-            shape.Brush = brush is MockBrush b ? b.Color : RColor.Empty;
-            Paths.Add(shape);
-        }
     }
 }

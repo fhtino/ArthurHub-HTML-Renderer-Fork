@@ -892,14 +892,13 @@ sections:
     title: 4.9.12.1 Forming a table
     status: partial
     gaps:
-      - The column count is the highest number of cells in a row, colspan doesn't add columns, so a cell past it gets no width
-      - A cell spanning past that column count breaks the layout of the whole table
       - Cells past the columns declared by col and colgroup aren't laid out
       - A colspan of 0 or below breaks the layout of the whole table instead of counting as 1
       - colspan isn't clamped to 1000
       - span, colspan and rowspan with trailing characters, e.g. 2px, count as 1 instead of using the leading digits
       - A span with a fraction is rounded instead of cut off, e.g. 1.5 counts as 2
       - A rowspan reaching past its row group continues into the next one
+      - A cell after slots covered by rowspans that start in different rows is placed in one of those slots instead of after them
   tables.html#header-and-data-cell-semantics:
     title: 4.9.12.2 Forming relationships between data cells and header cells
     status: n/a
@@ -2111,7 +2110,7 @@ sections:
       - border gives the table and its cells solid instead of outset and inset borders, border without a value draws none
       - rules and frame are ignored
       - align=middle and align=absmiddle on rows and cells set vertical-align instead of centering the text
-      - table align=left and right set text-align instead of floating, align=center doesn't center a table with a width
+      - table align=left and right set text-align instead of floating, align=right leaves the table short of the right edge by its border spacing, align=center doesn't center a table with a width
       - hidden on rows, row groups and columns doesn't collapse them
       - A form that's a child of table, thead, tbody, tfoot or tr is displayed
   rendering.html#margin-collapsing-quirks:
@@ -2130,9 +2129,12 @@ sections:
     title: 15.3.11 The hr element
     status: partial
     gaps:
-      - hr isn't centered, has no vertical margins and isn't gray
+      - hr isn't centered and isn't gray, its margins are 1.1em at the top and 0 at the bottom instead of 0.5em
       - align sets text-align instead of the margins
       - size sets the height including the borders, noshade is ignored and color doesn't make the border solid
+      - A zero top margin is replaced with 1.1em
+      - Without top and bottom borders and with a height of at most 2px, hr gets 1px solid top and bottom borders
+      - The width leaves out the side borders, an auto width hr is 2px narrower than its containing block and a percentage is resolved against the containing block minus those borders
   rendering.html#the-fieldset-and-legend-elements:
     title: 15.3.12 The fieldset and legend elements
     status: partial
@@ -2154,6 +2156,7 @@ sections:
     status: partial
     gaps:
       - An unavailable image is drawn as an error icon instead of its alt text
+      - An unavailable image with a width and height gets a 2px border around that size and starts 2px left of the line
   rendering.html#attributes-for-embedded-content-and-images:
     title: 15.4.3 Attributes for embedded content and images
     status: partial

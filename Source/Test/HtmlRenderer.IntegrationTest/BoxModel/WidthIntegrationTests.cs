@@ -195,7 +195,6 @@ public sealed class WidthIntegrationTests
         Assert.AreEqual(50, f.Size.Width, Delta);
     }
 
-    [Ignore("Gap, see Spec/css21.yml")]
     [TestMethod]
     [Spec("css21", "visudet.html#float-width")]
     [Spec("css-sizing-3", "#intrinsic-sizes")]
@@ -208,6 +207,29 @@ public sealed class WidthIntegrationTests
 
         Assert.AreEqual(words[^1].Right - words[0].Left, f.Size.Width, 1);
         Assert.AreEqual(words[0].Top, words[^1].Top, Delta);
+    }
+
+    [TestMethod]
+    [Spec("css21", "visudet.html#float-width")]
+    public void AutoWidthFloat_IsSizedByTheFirstLayout()
+    {
+        var (root, container) = LayoutHarness.Layout(LayoutHarness.Wrap(
+            "<div style='overflow:hidden;border:1px solid blue'>" +
+            "<div id='f' style='float:left;font-size:56px;margin-right:24px'>8.6</div>" +
+            "<p id='p'>line one</p><p>line two</p></div>"), maxWidth: 400);
+        var f = Box(root, "f");
+        var words = LayoutHarness.Descendants(f).SelectMany(b => b.Words).ToList();
+        var size = container.ActualSize;
+
+        Assert.AreEqual(words[^1].Right - words[0].Left, f.Size.Width, 1);
+        Assert.AreEqual(1, f.Location.X, Delta);
+        Assert.AreEqual(f.ActualRight + 24, FirstWord(Box(root, "p"))!.Left, 1);
+
+        // Another layout pass must not change anything
+        LayoutHarness.PerformLayout(container);
+
+        Assert.AreEqual(size.Width, container.ActualSize.Width, Delta);
+        Assert.AreEqual(size.Height, container.ActualSize.Height, Delta);
     }
 
     [TestMethod]
@@ -255,7 +277,6 @@ public sealed class WidthIntegrationTests
         Assert.AreEqual(160, a.Size.Width, Delta);
     }
 
-    [Ignore("Gap, see Spec/css21.yml")]
     [TestMethod]
     [Spec("css21", "visudet.html#abs-non-replaced-width")]
     [Spec("css-position-3", "#abs-non-replaced-width")]
@@ -360,6 +381,66 @@ public sealed class WidthIntegrationTests
         var r = TestImages.ImageRect(root, "i");
 
         Assert.AreEqual((20d, 10d), (r.Width, r.Height));
+    }
+
+    [TestMethod]
+    [Spec("css21", "visudet.html#min-max-widths")]
+    [Spec("css-sizing-3", "#max-size-properties")]
+    [Spec("css-sizing-4", "#sizing-properties")]
+    public void PercentageMaxWidth_ScalesDownAnImageKeepingItsRatio()
+    {
+        var root = TestImages.Layout($"<div style='width:200px'><img id='i' style='max-width:10%' src='{Image}'></div>");
+        var r = TestImages.ImageRect(root, "i");
+
+        Assert.AreEqual((20d, 10d), (r.Width, r.Height));
+    }
+
+    [TestMethod]
+    [Spec("css21", "visudet.html#min-max-widths")]
+    [Spec("css-sizing-3", "#max-size-properties")]
+    [Spec("css-sizing-4", "#sizing-properties")]
+    public void MaxWidthAboveTheImageWidth_HasNoEffect()
+    {
+        var root = TestImages.Layout($"<div style='width:200px;font-size:10px'><img id='i' style='max-width:10em' src='{Image}'></div>");
+        var r = TestImages.ImageRect(root, "i");
+
+        Assert.AreEqual((40d, 20d), (r.Width, r.Height));
+    }
+
+    [Ignore("Gap, see Spec/css21.yml")]
+    [TestMethod]
+    [Spec("css21", "visudet.html#min-max-widths")]
+    [Spec("css-sizing-3", "#max-size-properties")]
+    [Spec("css-sizing-4", "#sizing-properties")]
+    public void MaxWidth_LimitsAnImageWithAHeight()
+    {
+        var root = TestImages.Layout($"<img id='i' style='max-width:20px;height:30px' src='{Image}'>");
+        var r = TestImages.ImageRect(root, "i");
+
+        Assert.AreEqual((20d, 30d), (r.Width, r.Height));
+    }
+
+    [Ignore("Gap, see Spec/css21.yml")]
+    [TestMethod]
+    [Spec("css21", "visudet.html#inline-replaced-width")]
+    [DataRow("width:0")]
+    [DataRow("width:0%")]
+    public void ZeroWidth_MakesTheImageZeroWide(string style)
+    {
+        var root = TestImages.Layout($"<div style='width:200px'><img id='i' style='{style}' src='{Image}'></div>");
+
+        Assert.AreEqual(0, TestImages.ImageRect(root, "i").Width, Delta);
+    }
+
+    [Ignore("Gap, see Spec/css21.yml")]
+    [TestMethod]
+    [Spec("css21", "visudet.html#min-max-widths")]
+    [Spec("css-sizing-3", "#max-size-properties")]
+    public void ZeroMaxWidth_MakesTheImageZeroWide()
+    {
+        var root = TestImages.Layout($"<div style='width:200px'><img id='i' style='max-width:0' src='{Image}'></div>");
+
+        Assert.AreEqual(0, TestImages.ImageRect(root, "i").Width, Delta);
     }
 
     [Ignore("Gap, see Spec/css21.yml")]

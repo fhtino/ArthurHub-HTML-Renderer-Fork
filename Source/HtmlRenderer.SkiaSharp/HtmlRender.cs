@@ -124,7 +124,7 @@ namespace TheArtOfDev.HtmlRenderer.SkiaSharp
             using (var container = CreateContainer(stylesheetLoad, imageLoad))
             {
                 container.MaxSize = new SKSize(maxWidth, 0);
-                await container.SetHtml(html, cssData).ConfigureAwait(false);
+                await container.SetHtmlAsync(html, cssData).ConfigureAwait(false);
                 container.PerformLayout();
                 return container.ActualSize;
             }
@@ -179,7 +179,7 @@ namespace TheArtOfDev.HtmlRenderer.SkiaSharp
             {
                 container.Location = location;
                 container.MaxSize = maxSize;
-                await container.SetHtml(html, cssData).ConfigureAwait(false);
+                await container.SetHtmlAsync(html, cssData).ConfigureAwait(false);
                 container.PerformLayout();
 
                 var saveCount = canvas.Save();
@@ -270,7 +270,7 @@ namespace TheArtOfDev.HtmlRenderer.SkiaSharp
                 var finalSize = minSize;
                 if (!string.IsNullOrEmpty(html))
                 {
-                    await container.SetHtml(html, cssData).ConfigureAwait(false);
+                    await container.SetHtmlAsync(html, cssData).ConfigureAwait(false);
                     finalSize = MeasureHtmlByRestrictions(container, minSize, maxSize);
                     container.MaxSize = finalSize;
                 }
