@@ -143,6 +143,8 @@ namespace TheArtOfDev.HtmlRenderer.Core.Dom
             //Flow words and boxes
             FlowBox(g, blockBox, blockBox, limitRight, 0, startx, ref line, ref curx, ref cury, ref maxRight, ref maxBottom);
 
+            if (Environment.GetEnvironmentVariable("FHTINO_CHANGE") == "1") maxBottom = Math.Ceiling(maxBottom);
+
             // if width is not restricted we need to lower it to the actual width
             if (blockBox.ActualRight >= 90999)
             {

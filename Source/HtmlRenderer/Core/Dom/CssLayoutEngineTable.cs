@@ -877,6 +877,7 @@ namespace TheArtOfDev.HtmlRenderer.Core.Dom
             }
 
             sum += (colspan - 1) * GetHorizontalSpacing();
+            if (Environment.GetEnvironmentVariable("FHTINO_CHANGE") == "1") sum = Math.Ceiling(sum);
 
             return sum; // -b.ActualBorderLeftWidth - b.ActualBorderRightWidth - b.ActualPaddingRight - b.ActualPaddingLeft;
         }

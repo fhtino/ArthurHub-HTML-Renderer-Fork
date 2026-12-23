@@ -31,8 +31,11 @@ namespace HtmlRenderer.SkiaSharp.Test
         [DataRow("fhtino_meteo_367_2026_A.html")]
         [DataRow("fhtino_meteo_367_2026_A_V2.html")]
         [DataRow("fhtino_fonts.html")]
+        [DataRow("fhtino_table_borders.html")]              
         public async Task MyHtml(string fileName)
         {
+            Environment.SetEnvironmentVariable("FHTINO_CHANGE", "1");
+
             int maxHeight = 2000;
             int maxWidth = 600;
 
@@ -52,7 +55,7 @@ namespace HtmlRenderer.SkiaSharp.Test
             using var rendered = SKBitmap.FromImage(image);
             using var imageData = image.Encode(SKEncodedImageFormat.Png, 100);
 
-            File.WriteAllBytes(Path.Combine(destFolder, $"{fileName}.out.png"), imageData.ToArray());
+            File.WriteAllBytes(Path.Combine(destFolder, $"{fileName}.out.png"), imageData.ToArray());            
         }
 
 
@@ -77,9 +80,30 @@ namespace HtmlRenderer.SkiaSharp.Test
 
             using var rendered = SKBitmap.FromImage(image);
             using var imageData = image.Encode(SKEncodedImageFormat.Png, 100);
-            string fileName = $"ImageSizeTest_{(smallText?"S":"L")}_{minWidth}_{minHeight}_{maxWidth}_{maxHeight}";
+            string fileName = $"ImageSizeTest_{(smallText ? "S" : "L")}_{minWidth}_{minHeight}_{maxWidth}_{maxHeight}";
 
             File.WriteAllBytes(Path.Combine(destFolder, $"{fileName}.out.png"), imageData.ToArray());
+        }
+
+
+        [TestMethod]
+        [DataRow("370_2026_L.html")]
+        [DataRow("370_2026_L_zoom_13.html")]
+        public async Task MeteoHtml(string fileName)
+        {
+            string html = File.ReadAllText(Path.GetFullPath($@"..\..\..\fhtino_files\meteo\{fileName}"));
+
+            using var image = await HtmlRender.RenderToImageAsync(
+               html,
+               new SKSizeI(500, 10),
+               new SKSizeI(500, 2000),
+               SKColors.White
+               );
+
+            using var rendered = SKBitmap.FromImage(image);
+            using var imageData = image.Encode(SKEncodedImageFormat.Png, 100);
+
+            File.WriteAllBytes(Path.Combine(destFolder, $"{Path.GetFileNameWithoutExtension(fileName)}.HtmlRenderer.png"), imageData.ToArray());
         }
 
     }
