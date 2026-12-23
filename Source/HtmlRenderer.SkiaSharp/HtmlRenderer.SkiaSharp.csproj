@@ -33,8 +33,6 @@ Features and Benefits:
     <InternalsVisibleTo Include="HtmlRenderer.SkiaSharp.Test" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="SkiaSharp" Version="4.156.0" />
-    <PackageReference Include="SkiaSharp.HarfBuzz" Version="4.156.0" />
     <PackageReference Include="SkiaSharp" Version="4.159.0" />
     <PackageReference Include="SkiaSharp.HarfBuzz" Version="4.159.0" />
   </ItemGroup>
