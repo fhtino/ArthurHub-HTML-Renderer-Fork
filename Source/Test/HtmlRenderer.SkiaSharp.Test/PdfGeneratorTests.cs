@@ -125,6 +125,79 @@ public sealed class PdfGeneratorTests
         Assert.AreEqual(1, CountPages(pdf));
     }
 
+    [TestMethod]
+    public async Task GeneratePdf_MarginsExceedPageSize_ThrowsArgumentExceptionWithSizes()
+    {
+        var config = new PdfGenerateConfig { PageSize = PdfPageSizes.A4 };
+        config.SetMargins(400);
+
+        var ex = await Assert.ThrowsExactlyAsync<ArgumentException>(
+            () => PdfGenerator.GeneratePdfAsync("<p>text</p>", config));
+
+        StringAssert.Contains(ex.Message, "no page area (-205 x 42 points)");
+        StringAssert.Contains(ex.Message, "page size 595 x 842");
+        StringAssert.Contains(ex.Message, "margins left 400");
+        Assert.AreEqual("config", ex.ParamName);
+    }
+
+    [TestMethod]
+    public async Task GeneratePdf_LandscapeMarginsExceedPageHeight_ThrowsArgumentException()
+    {
+        var config = new PdfGenerateConfig { PageSize = PdfPageSizes.Landscape(PdfPageSizes.A4) };
+        config.MarginTop = config.MarginBottom = 300;
+
+        var ex = await Assert.ThrowsExactlyAsync<ArgumentException>(
+            () => PdfGenerator.GeneratePdfAsync("<p>text</p>", config));
+
+        StringAssert.Contains(ex.Message, "no page area (770 x -5 points)");
+    }
+
+    [TestMethod]
+    public async Task GeneratePdf_MarginsEqualToPageSize_ThrowsArgumentException()
+    {
+        var config = new PdfGenerateConfig { PageSize = new SKSize(96, 96) };
+        config.SetMargins(48);
+
+        var ex = await Assert.ThrowsExactlyAsync<ArgumentException>(
+            () => PdfGenerator.GeneratePdfAsync("<p>text</p>", config));
+
+        StringAssert.Contains(ex.Message, "no page area (0 x 0 points)");
+    }
+
+    [TestMethod]
+    public async Task GeneratePdf_NoPageSize_ThrowsArgumentException()
+    {
+        var config = new PdfGenerateConfig { PageSize = SKSize.Empty };
+        config.SetMargins(0);
+
+        var ex = await Assert.ThrowsExactlyAsync<ArgumentException>(
+            () => PdfGenerator.GeneratePdfAsync("<p>text</p>", config));
+
+        StringAssert.Contains(ex.Message, "page size 0 x 0");
+    }
+
+    [TestMethod]
+    public async Task GeneratePdf_NaNMargin_ThrowsArgumentException()
+    {
+        var config = new PdfGenerateConfig { MarginLeft = float.NaN };
+
+        await Assert.ThrowsExactlyAsync<ArgumentException>(
+            () => PdfGenerator.GeneratePdfAsync("<p>text</p>", config));
+    }
+
+    [TestMethod]
+    public async Task GeneratePdf_NoPageArea_LeavesTheStreamEmpty()
+    {
+        var config = new PdfGenerateConfig();
+        config.SetMargins(400);
+        using var stream = new MemoryStream();
+
+        await Assert.ThrowsExactlyAsync<ArgumentException>(
+            () => PdfGenerator.GeneratePdfAsync("<p>text</p>", stream, config));
+
+        Assert.AreEqual(0, stream.Length);
+    }
+
     private static string CreateImageDataUri(SKEncodedImageFormat format, string mediaType)
     {
         using var surface = SKSurface.Create(new SKImageInfo(4, 4));

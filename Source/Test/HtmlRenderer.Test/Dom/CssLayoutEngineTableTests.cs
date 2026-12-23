@@ -85,6 +85,213 @@ public sealed class CssLayoutEngineTableTests
 
     [TestMethod]
     [Spec("css21", "tables.html#auto-table-layout")]
+    [DataRow("")]
+    [DataRow(" cellpadding=10")]
+    [DataRow(" style='border-collapse:collapse'")]
+    public void NestedTable_FitsIntoItsCell(string outerAttributes)
+    {
+        var cells = "<tr><td></td><td style='border:1px solid'>COL_A</td><td style='border:1px solid'>COL_B</td></tr>" +
+                    "<tr><td style='border:1px solid'>Tomorrow</td><td style='border:1px solid'>Rain</td><td style='border:1px solid'>Snow</td></tr>";
+        var html = LayoutHarness.Wrap($"<div style='padding:10px'><table{outerAttributes}><tr><td id='cell'><table id='inner'>{cells}</table></td></tr></table></div>");
+
+        var (root, _) = LayoutHarness.Layout(html);
+        var cell = LayoutHarness.FindById(root, "cell")!;
+        var inner = LayoutHarness.FindById(root, "inner")!;
+
+        Assert.IsLessThanOrEqualTo(cell.ClientRight + 0.5, inner.ActualRight);
+    }
+
+    [TestMethod]
+    [Spec("css21", "tables.html#auto-table-layout")]
+    [Spec("css21", "tables.html#collapsing-borders")]
+    public void NestedCollapsedTable_KeepsItsCellBordersInsideTheCell()
+    {
+        var html = LayoutHarness.Wrap(
+            "<div style='padding:10px'><table><tr><td id='cell'>" +
+            "<table cellpadding=8 cellspacing=0 style='border-collapse:collapse'>" +
+            "<tr><td id='first' style='border:1px solid'>Today</td><td id='last' style='border:1px solid'>Snow</td></tr>" +
+            "</table></td></tr></table></div>");
+
+        var (root, _) = LayoutHarness.Layout(html);
+        var cell = LayoutHarness.FindById(root, "cell")!;
+        var first = LayoutHarness.FindById(root, "first")!;
+        var last = LayoutHarness.FindById(root, "last")!;
+
+        Assert.IsGreaterThanOrEqualTo(cell.ClientLeft - 0.01, first.Location.X);
+        Assert.IsGreaterThanOrEqualTo(cell.ClientTop - 0.01, first.Location.Y);
+        Assert.IsLessThanOrEqualTo(cell.ClientRight + 0.01, last.ActualRight);
+        Assert.IsLessThanOrEqualTo(cell.ClientBottom + 0.01, last.ActualBottom);
+    }
+
+    [TestMethod]
+    [Spec("css21", "tables.html#collapsing-borders")]
+    public void CollapsedTableWithBorder_SharesItsBorderWithTheOuterCells()
+    {
+        var html = LayoutHarness.Wrap(
+            "<div style='padding:10px'><table id='table' border=1 style='border-collapse:collapse'>" +
+            "<tr><td id='first'>Today</td><td id='last'>Snow</td></tr></table></div>");
+
+        var (root, _) = LayoutHarness.Layout(html);
+        var table = LayoutHarness.FindById(root, "table")!;
+        var first = LayoutHarness.FindById(root, "first")!;
+        var last = LayoutHarness.FindById(root, "last")!;
+
+        Assert.AreEqual(table.Location.X, first.Location.X, 0.01);
+        Assert.AreEqual(table.Location.Y, first.Location.Y, 0.01);
+        Assert.AreEqual(table.ActualRight, last.ActualRight, 0.01);
+        Assert.AreEqual(table.ActualBottom, last.ActualBottom, 0.01);
+    }
+
+    [TestMethod]
+    [Spec("css21", "tables.html#collapsing-borders")]
+    [DataRow("border:3px solid", 2, 2)]
+    [DataRow("border-left:3px solid", 2, 0)]
+    [DataRow("border-top:1px solid", 0, 0)]
+    public void CollapsedTableWithBorder_OverlapsItByOnePixel(string border, double left, double top)
+    {
+        var html = LayoutHarness.Wrap(
+            $"<div style='padding:10px'><table id='table' style='border-collapse:collapse;{border}'>" +
+            "<tr><td id='first'>Today</td><td id='last'>Snow</td></tr></table></div>");
+
+        var (root, _) = LayoutHarness.Layout(html);
+        var table = LayoutHarness.FindById(root, "table")!;
+        var first = LayoutHarness.FindById(root, "first")!;
+
+        Assert.AreEqual(table.Location.X + left, first.Location.X, 0.01);
+        Assert.AreEqual(table.Location.Y + top, first.Location.Y, 0.01);
+    }
+
+    [TestMethod]
+    [Spec("css21", "tables.html#collapsing-borders")]
+    [Spec("html", "rendering.html#tables-2")]
+    public void CollapsedTableAlignCenter_IsCenteredWithItsCellsInside()
+    {
+        var html = LayoutHarness.Wrap(
+            "<div style='width:400px'><table id='table' align=center style='border-collapse:collapse'>" +
+            "<tr><td id='first' style='border:1px solid'>Today</td><td id='last' style='border:1px solid'>Snow</td></tr></table></div>");
+
+        var (root, _) = LayoutHarness.Layout(html);
+        var table = LayoutHarness.FindById(root, "table")!;
+        var first = LayoutHarness.FindById(root, "first")!;
+        var last = LayoutHarness.FindById(root, "last")!;
+
+        Assert.AreEqual((400 - (table.ActualRight - table.Location.X)) / 2, table.Location.X, 0.5);
+        Assert.AreEqual(table.Location.X, first.Location.X, 0.01);
+        Assert.AreEqual(table.ActualRight, last.ActualRight, 0.01);
+    }
+
+    [TestMethod]
+    [Spec("css21", "tables.html#separated-borders")]
+    public void SeparatedTable_KeepsItsBorderSpacingAtTheEdges()
+    {
+        var html = LayoutHarness.Wrap(
+            "<table id='table' cellspacing=5 style='border:1px solid'>" +
+            "<tr><td id='first'>Today</td><td id='last'>Snow</td></tr></table>");
+
+        var (root, _) = LayoutHarness.Layout(html);
+        var table = LayoutHarness.FindById(root, "table")!;
+        var first = LayoutHarness.FindById(root, "first")!;
+        var last = LayoutHarness.FindById(root, "last")!;
+
+        Assert.AreEqual(table.ClientLeft + 5, first.Location.X, 0.01);
+        Assert.AreEqual(table.ClientTop + 5, first.Location.Y, 0.01);
+        Assert.AreEqual(table.ActualRight - 1 - 5, last.ActualRight, 0.01);
+        Assert.AreEqual(table.ActualBottom - 1 - 5, last.ActualBottom, 0.01);
+        Assert.AreEqual(first.ActualRight + 5, last.Location.X, 0.01);
+    }
+
+    [TestMethod]
+    [Spec("css21", "tables.html#height-layout")]
+    public void MiddleAlignedCell_DoesntMoveABlockThatFillsIt()
+    {
+        var html = LayoutHarness.Wrap(
+            "<table><tr><td id='cell' style='vertical-align:middle'>" +
+            "<div id='block' style='padding-bottom:20px'>a</div></td></tr></table>");
+
+        var (root, _) = LayoutHarness.Layout(html);
+        var cell = LayoutHarness.FindById(root, "cell")!;
+        var block = LayoutHarness.FindById(root, "block")!;
+
+        Assert.AreEqual(cell.ClientTop, block.Location.Y, 0.01);
+        Assert.AreEqual(cell.ClientBottom, block.ActualBottom, 0.01);
+    }
+
+    [TestMethod]
+    [Spec("css21", "tables.html#height-layout")]
+    [DataRow("middle", "<div id='block' style='margin-bottom:20px'>a</div>")]
+    [DataRow("bottom", "<div id='block' style='margin-bottom:20px'>a</div>")]
+    [DataRow("middle", "<div id='block' style='margin-bottom:20px'>a</div></td><td>b")]
+    [DataRow("bottom", "<div id='block' style='margin-bottom:20px'>a</div></td><td>b")]
+    [DataRow("bottom", "<div id='block' style='padding-bottom:20px'>a</div>")]
+    [DataRow("middle", "<div id='block' style='position:relative;top:30px;padding-bottom:10px'>a</div>")]
+    [DataRow("bottom", "<div id='block' style='position:relative;top:30px;padding-bottom:10px'>a</div>")]
+    [DataRow("middle", "<div id='block'>a</div><div style='position:relative;top:-200px'><div style='position:absolute'>b</div></div>")]
+    [DataRow("middle", "<div id='block'>a</div><div style='position:absolute;top:0'><div style='padding-bottom:200px'>b</div></div>")]
+    [DataRow("middle", "<div id='block'>a</div><div style='display:none'><div style='padding-bottom:200px'>b</div></div>")]
+    public void AlignedCell_DoesntMoveContentThatFillsIt(string verticalAlign, string content)
+    {
+        var html = LayoutHarness.Wrap($"<table><tr><td id='cell' style='vertical-align:{verticalAlign}'>{content}</td></tr></table>");
+
+        var (root, _) = LayoutHarness.Layout(html);
+        var cell = LayoutHarness.FindById(root, "cell")!;
+        var block = LayoutHarness.FindById(root, "block")!;
+
+        Assert.AreEqual(cell.ClientTop, block.Location.Y - block.RelativeOffsetY, 0.01);
+    }
+
+    [TestMethod]
+    [Spec("css21", "tables.html#auto-table-layout")]
+    public void NestedTable_InNarrowContainer_KeepsItsMinimumWidth()
+    {
+        var html = LayoutHarness.Wrap(
+            "<div style='width:20px'><table><tr><td id='cell'><table id='inner'>" +
+            "<tr><td>Alpha</td><td>Beta</td><td>Gamma</td></tr></table></td></tr></table></div>");
+
+        var (root, _) = LayoutHarness.Layout(html);
+        var cell = LayoutHarness.FindById(root, "cell")!;
+        var inner = LayoutHarness.FindById(root, "inner")!;
+
+        Assert.IsLessThanOrEqualTo(cell.ClientRight + 0.5, inner.ActualRight);
+    }
+
+    [TestMethod]
+    [Spec("css21", "tables.html#auto-table-layout")]
+    [DataRow("<tbody><tr><td>Alpha</td><td>Beta</td><td>Gamma</td></tr></tbody>")]
+    [DataRow("<thead><tr><td>Alpha</td><td>Beta</td><td>Gamma</td></tr></thead>")]
+    [DataRow("<tr><td colspan=2>AlphaBeta</td><td>Gamma</td></tr>")]
+    [DataRow("<tr><td rowspan=2>AlphaAlpha</td><td>x</td></tr><tr><td>BetaBetaBeta</td></tr>")]
+    [DataRow("<col width=200><col width=200><tr><td>a</td><td>b</td></tr>")]
+    [DataRow("<tr><td>Alpha Beta</td><td>Gamma Delta</td></tr>")]
+    [DataRow("<tr><td width=150>a</td><td>b</td></tr>")]
+    [DataRow("<thead><tr><td rowspan=2>Alpha</td><td>Beta</td></tr></thead><tr><td>Gamma</td><td>Delta</td></tr>")]
+    public void NestedTable_InNarrowContainer_KeepsTheMinimumWidthOfItsColumns(string rows)
+    {
+        var html = LayoutHarness.Wrap($"<div style='width:20px'><table><tr><td id='cell'><table id='inner'>{rows}</table></td></tr></table></div>");
+
+        var (root, _) = LayoutHarness.Layout(html);
+        var cell = LayoutHarness.FindById(root, "cell")!;
+        var inner = LayoutHarness.FindById(root, "inner")!;
+
+        Assert.IsLessThanOrEqualTo(cell.ClientRight + 0.5, inner.ActualRight);
+    }
+
+    [TestMethod]
+    [Spec("css21", "tables.html#auto-table-layout")]
+    [DataRow("", "<tr><td>Alpha Beta</td><td>Gamma Delta</td></tr>")]
+    [DataRow(" width=300 cellspacing=0", "<tr><td>a</td></tr>")]
+    public void NestedTable_InTableWithTooSmallWidth_KeepsItsMinimumWidth(string innerAttributes, string rows)
+    {
+        var html = LayoutHarness.Wrap($"<table width=20><tr><td id='cell'><table id='inner'{innerAttributes}>{rows}</table></td></tr></table>");
+
+        var (root, _) = LayoutHarness.Layout(html);
+        var cell = LayoutHarness.FindById(root, "cell")!;
+        var inner = LayoutHarness.FindById(root, "inner")!;
+
+        Assert.IsLessThanOrEqualTo(cell.ClientRight + 0.5, inner.ActualRight);
+    }
+
+    [TestMethod]
+    [Spec("css21", "tables.html#auto-table-layout")]
     public void TableLayout_DistributesWidthEqually_WhenNoWidthsSpecified()
     {
         var html = LayoutHarness.Wrap(

@@ -76,43 +76,96 @@ namespace TheArtOfDev.HtmlRenderer.Core.Dom
         }
 
         /// <summary>
-        /// Get the table cells spacing for all the cells in the table.<br/>
-        /// Used to calculate the spacing the table has in addition to regular padding and borders.
+        /// Gets the spacing between the cells of a table with <paramref name="columns"/> columns, and
+        /// between the outer cells and the table's edge.
         /// </summary>
-        /// <param name="tableBox">the table box to calculate the spacing for</param>
-        /// <returns>the calculated spacing</returns>
-        public static double GetTableSpacing(CssBox tableBox)
+        private static double GetTableSpacing(CssBox tableBox, int columns)
         {
-            int count = 0;
-            int columns = 0;
-            foreach (var box in tableBox.Boxes)
+            return Math.Max(columns - 1, 0) * GetHorizontalSpacing(tableBox) + GetLeftEdgeSpacing(tableBox) + GetRightEdgeSpacing(tableBox);
+        }
+
+        /// <summary>
+        /// Gets the min and max width of the cells and spacing of <paramref name="tableBox"/>, without the
+        /// table's own padding and border. Columns are sized by their widest cell, so a table needs the
+        /// sum over its columns, not the widest row.
+        /// </summary>
+        public static void GetContentMinMaxWidth(CssBox tableBox, out double minWidth, out double maxWidth)
+        {
+            var table = new CssLayoutEngineTable(tableBox);
+            table.AssignBoxKinds();
+
+            var columnMin = new List<double>();
+            var columnMax = new List<double>();
+            var rowsCovered = new List<int>();
+            CssBox rowGroup = null;
+            foreach (var row in table._allRows)
             {
-                if (box.Display == CssConstants.TableColumn)
+                // A rowspan ends with its row group (HTML §4.9.12.1)
+                if (row.ParentBox != rowGroup)
                 {
-                    columns += GetSpan(box);
-                }
-                else if (box.Display == CssConstants.TableRowGroup)
-                {
-                    foreach (CssBox cr in tableBox.Boxes)
-                    {
-                        count++;
-                        if (cr.Display == CssConstants.TableRow)
-                            columns = Math.Max(columns, cr.Boxes.Count);
-                    }
-                }
-                else if (box.Display == CssConstants.TableRow)
-                {
-                    count++;
-                    columns = Math.Max(columns, box.Boxes.Count);
+                    rowGroup = row.ParentBox;
+                    for (int i = 0; i < rowsCovered.Count; i++)
+                        rowsCovered[i] = 0;
                 }
 
-                // limit the amount of rows to process for performance
-                if (count > 30)
-                    break;
+                int col = 0;
+                foreach (var cell in row.Boxes)
+                {
+                    // The table may not be laid out yet, so rowspans are tracked here instead
+                    if (cell is CssSpacingBox)
+                        continue;
+
+                    while (col < rowsCovered.Count && rowsCovered[col] > 0)
+                        col++;
+
+                    var colSpan = Math.Max(GetColSpan(cell), 1);
+                    while (columnMin.Count < col + colSpan)
+                    {
+                        columnMin.Add(0);
+                        columnMax.Add(0);
+                        rowsCovered.Add(0);
+                    }
+
+                    cell.GetMinMaxWidth(out var cellMin, out var cellMax);
+                    if (CssValueParser.IsValidLength(cell.Width) && !cell.Width.EndsWith("%"))
+                    {
+                        var cellWidth = CssValueParser.ParseLength(cell.Width, 0, cell) + cell.ActualBoxSizeIncludedWidth;
+                        cellMin = Math.Max(cellMin, cellWidth);
+                        cellMax = Math.Max(cellMax, cellWidth);
+                    }
+                    for (int i = col; i < col + colSpan; i++)
+                    {
+                        columnMin[i] = Math.Max(columnMin[i], cellMin / colSpan);
+                        columnMax[i] = Math.Max(columnMax[i], cellMax / colSpan);
+                        rowsCovered[i] = Math.Max(GetRowSpan(cell), 1);
+                    }
+
+                    col += colSpan;
+                }
+
+                for (int i = 0; i < rowsCovered.Count; i++)
+                    rowsCovered[i] = Math.Max(rowsCovered[i] - 1, 0);
             }
 
-            // +1 columns because padding is between the cell and table borders
-            return (columns + 1) * GetHorizontalSpacing(tableBox);
+            for (int i = 0; i < table._columns.Count; i++)
+            {
+                if (columnMin.Count <= i)
+                {
+                    columnMin.Add(0);
+                    columnMax.Add(0);
+                }
+
+                var len = new CssLength(table._columns[i].Width);
+                if (len.Number > 0 && !len.IsPercentage && (len.Unit == CssUnit.Pixels || len.Unit == CssUnit.None))
+                {
+                    columnMin[i] = Math.Max(columnMin[i], len.Number);
+                    columnMax[i] = Math.Max(columnMax[i], len.Number);
+                }
+            }
+
+            var spacing = GetTableSpacing(tableBox, columnMin.Count);
+            minWidth = columnMin.Sum() + spacing;
+            maxWidth = columnMax.Sum() + spacing;
         }
 
         /// <summary>
@@ -603,24 +656,26 @@ namespace TheArtOfDev.HtmlRenderer.Core.Dom
         /// <param name="g"></param>
         private void LayoutCells(RGraphics g)
         {
-            // The -1 spacing of collapsed borders mustn't move the cells out of the container
-            var origin = _tableBox.HtmlContainer?.Location ?? RPoint.Empty;
-            double startx = Math.Max(_tableBox.ClientLeft + GetHorizontalSpacing(), origin.X);
-            double starty = Math.Max(_tableBox.ClientTop + GetVerticalSpacing(), origin.Y);
+            double startx = _tableBox.ClientLeft + GetLeftEdgeSpacing(_tableBox);
+            double starty = _tableBox.ClientTop + GetTopEdgeSpacing();
             double cury = starty;
             double maxRight = startx;
             double maxBottom = starty;
             int currentrow = 0;
 
-            // HTML's align attribute on the table ends up in text-align
-            if (_tableBox.TextAlign == CssConstants.Center || _tableBox.TextAlign == CssConstants.Right)
+            // HTML §15.3.8 maps align to margins and float, which tables don't support, the inherited
+            // text-align covers center and div align
+            var align = _tableBox.GetAttribute(HtmlConstants.Align, string.Empty).Trim().ToLowerInvariant();
+            if (align != CssConstants.Left && align != CssConstants.Center && align != CssConstants.Right)
+                align = _tableBox.TextAlign;
+            if (align == CssConstants.Center || align == CssConstants.Right)
             {
                 double maxRightCalc = GetWidthSum();
-                startx = _tableBox.TextAlign == CssConstants.Right
+                startx = align == CssConstants.Right
                     ? GetAvailableTableWidth() - maxRightCalc
                     : startx + (GetAvailableTableWidth() - maxRightCalc) / 2;
 
-                _tableBox.Location = new RPoint(startx - _tableBox.ActualBorderLeftWidth - _tableBox.ActualPaddingLeft - GetHorizontalSpacing(), _tableBox.Location.Y);
+                _tableBox.Location = new RPoint(startx - _tableBox.ActualBorderLeftWidth - _tableBox.ActualPaddingLeft - GetLeftEdgeSpacing(_tableBox), _tableBox.Location.Y);
             }
 
             // CSS Tables 3 §6.2. The header's room is reserved before the first row of each continuation
@@ -763,8 +818,8 @@ namespace TheArtOfDev.HtmlRenderer.Core.Dom
             }
 
             maxRight = Math.Max(maxRight, _tableBox.Location.X + _tableBox.ActualWidth);
-            _tableBox.ActualRight = maxRight + GetHorizontalSpacing() + _tableBox.ActualBorderRightWidth;
-            _tableBox.ActualBottom = Math.Max(maxBottom, starty) + GetVerticalSpacing() + _tableBox.ActualBorderBottomWidth;
+            _tableBox.ActualRight = maxRight + GetRightEdgeSpacing(_tableBox) + _tableBox.ActualBorderRightWidth;
+            _tableBox.ActualBottom = Math.Max(maxBottom, starty) + GetBottomEdgeSpacing() + _tableBox.ActualBorderBottomWidth;
         }
 
         /// <summary>
@@ -1014,7 +1069,7 @@ namespace TheArtOfDev.HtmlRenderer.Core.Dom
         /// </remarks>
         private double GetAvailableCellWidth()
         {
-            return GetAvailableTableWidth() - GetHorizontalSpacing() * (_columnCount + 1) - _tableBox.ActualBorderLeftWidth - _tableBox.ActualBorderRightWidth;
+            return GetAvailableTableWidth() - GetHorizontalSpacing() * (_columnCount - 1) - GetLeftEdgeSpacing(_tableBox) - GetRightEdgeSpacing(_tableBox) - _tableBox.ActualBorderLeftWidth - _tableBox.ActualBorderRightWidth;
         }
 
         /// <summary>
@@ -1034,7 +1089,7 @@ namespace TheArtOfDev.HtmlRenderer.Core.Dom
             }
 
             //Take cell-spacing
-            f += GetHorizontalSpacing() * (_columnWidths.Length + 1);
+            f += GetHorizontalSpacing() * (_columnWidths.Length - 1) + GetLeftEdgeSpacing(_tableBox) + GetRightEdgeSpacing(_tableBox);
 
             //Take table borders
             f += _tableBox.ActualBorderLeftWidth + _tableBox.ActualBorderRightWidth;
@@ -1093,6 +1148,30 @@ namespace TheArtOfDev.HtmlRenderer.Core.Dom
         private static double GetHorizontalSpacing(CssBox box)
         {
             return box.BorderCollapse == CssConstants.Collapse ? -1f : box.ActualBorderSpacingHorizontal;
+        }
+
+        /// <summary>
+        /// Gets the spacing between the table's left edge and its outer cells. Collapsed cells overlap
+        /// the table's border like they overlap each other, without one they stay inside the table's box.
+        /// </summary>
+        private static double GetLeftEdgeSpacing(CssBox box)
+        {
+            return box.BorderCollapse == CssConstants.Collapse ? -Math.Min(box.ActualBorderLeftWidth, 1) : box.ActualBorderSpacingHorizontal;
+        }
+
+        private static double GetRightEdgeSpacing(CssBox box)
+        {
+            return box.BorderCollapse == CssConstants.Collapse ? -Math.Min(box.ActualBorderRightWidth, 1) : box.ActualBorderSpacingHorizontal;
+        }
+
+        private double GetTopEdgeSpacing()
+        {
+            return _tableBox.BorderCollapse == CssConstants.Collapse ? -Math.Min(_tableBox.ActualBorderTopWidth, 1) : _tableBox.ActualBorderSpacingVertical;
+        }
+
+        private double GetBottomEdgeSpacing()
+        {
+            return _tableBox.BorderCollapse == CssConstants.Collapse ? -Math.Min(_tableBox.ActualBorderBottomWidth, 1) : _tableBox.ActualBorderSpacingVertical;
         }
 
         /// <summary>

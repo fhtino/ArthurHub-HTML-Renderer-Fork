@@ -2,6 +2,7 @@
 
     <PropertyGroup>
         <TargetFramework>net8.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <LangVersion>latest</LangVersion>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
@@ -12,6 +13,8 @@
         <!-- SkiaSharp and HarfBuzzSharp only ship the Windows and macOS binaries, the Linux one with fontconfig for the font fallback -->
         <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.156.0" />
         <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="14.4.0.100" />
+        <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.159.0" />
+        <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.100" />
     </ItemGroup>
 
     <ItemGroup>

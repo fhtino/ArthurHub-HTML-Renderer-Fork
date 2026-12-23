@@ -5,7 +5,7 @@ For more info see HTML Renderer on GitHub: https://github.com/ArthurHub/HTML-Ren
 
 ## REQUIREMENTS
 
-- .NET Standard 2.0 or .NET 8.0 and newer
+- .NET Standard 2.0 or .NET 10.0 and newer
 - On Linux, references to `SkiaSharp.NativeAssets.Linux` and `HarfBuzzSharp.NativeAssets.Linux`, as the `SkiaSharp` and `HarfBuzzSharp` packages only ship the native libraries for Windows and macOS. Note that `SkiaSharp.NativeAssets.Linux.NoDependencies` works as well, but has no fontconfig, so there's no fallback font for characters the chosen font lacks, they render as boxes
 
 ## LIMITATIONS

@@ -1306,16 +1306,49 @@ namespace TheArtOfDev.HtmlRenderer.Core.Dom
 
             double padding = 0f;
             if (maxWidthWord != null)
+                padding = GetHorizontalPaddingUpTo(maxWidthWord.OwnerBox);
+
+            var minimumWidth = maxWidth + padding;
+            foreach (var table in GetOutermostDescendantTables(this))
             {
-                var box = maxWidthWord.OwnerBox;
-                while (box != null)
-                {
-                    padding += box.ActualBorderRightWidth + box.ActualPaddingRight + box.ActualBorderLeftWidth + box.ActualPaddingLeft;
-                    box = box != this ? box.ParentBox : null;
-                }
+                CssLayoutEngineTable.GetContentMinMaxWidth(table, out var tableMinWidth, out _);
+                var tableWidth = tableMinWidth + GetHorizontalPaddingUpTo(table);
+                if (CssValueParser.IsValidLength(table.Width) && !table.Width.EndsWith("%"))
+                    tableWidth = Math.Max(tableWidth, CssValueParser.ParseLength(table.Width, 0, table) + table.ActualBoxSizeIncludedWidth + GetHorizontalPaddingUpTo(table.ParentBox));
+                minimumWidth = Math.Max(minimumWidth, tableWidth);
             }
 
-            return maxWidth + padding;
+            return minimumWidth;
+        }
+
+        /// <summary>
+        /// Sums the horizontal padding and border from <paramref name="box"/> up to and including this box.
+        /// </summary>
+        private double GetHorizontalPaddingUpTo(CssBox box)
+        {
+            double padding = 0;
+            while (box != null)
+            {
+                padding += box.ActualBorderRightWidth + box.ActualPaddingRight + box.ActualBorderLeftWidth + box.ActualPaddingLeft;
+                box = box != this ? box.ParentBox : null;
+            }
+            return padding;
+        }
+
+        private static IEnumerable<CssBox> GetOutermostDescendantTables(CssBox box)
+        {
+            foreach (var child in box.Boxes)
+            {
+                if (child.Display == CssConstants.Table || child.Display == CssConstants.InlineTable)
+                {
+                    yield return child;
+                }
+                else
+                {
+                    foreach (var table in GetOutermostDescendantTables(child))
+                        yield return table;
+                }
+            }
         }
 
         /// <summary>
@@ -1379,7 +1412,16 @@ namespace TheArtOfDev.HtmlRenderer.Core.Dom
 
             foreach (var b in startBox.Boxes)
             {
-                currentMaxBottom = Math.Max(currentMaxBottom, GetMaximumBottom(b, currentMaxBottom));
+                // Boxes out of the flow don't add to the height of the box around them
+                if (b.Display == CssConstants.None || b.Position == CssConstants.Absolute || b.Position == CssConstants.Fixed)
+                    continue;
+
+                // A block's padding, border and margin below its last line are content of the box around it
+                // too, a relative offset isn't
+                if (b.Display != CssConstants.Inline)
+                    currentMaxBottom = Math.Max(currentMaxBottom, b.StaticBottom + b.ActualMarginBottom);
+
+                currentMaxBottom = Math.Max(currentMaxBottom, GetMaximumBottom(b, currentMaxBottom + b.RelativeOffsetY) - b.RelativeOffsetY);
             }
 
             return currentMaxBottom;
@@ -1436,11 +1478,13 @@ namespace TheArtOfDev.HtmlRenderer.Core.Dom
             paddingSum += box.ActualBorderLeftWidth + box.ActualBorderRightWidth + box.ActualPaddingRight + box.ActualPaddingLeft;
 
 
-            // for tables the padding also contains the spacing between cells
-            if (box.Display == CssConstants.Table)
-                paddingSum += CssLayoutEngineTable.GetTableSpacing(box);
-
-            if (box.Words.Count > 0)
+            if (box.Display == CssConstants.Table || box.Display == CssConstants.InlineTable)
+            {
+                CssLayoutEngineTable.GetContentMinMaxWidth(box, out var tableMinWidth, out var tableMaxWidth);
+                min = Math.Max(min, tableMinWidth);
+                maxSum += tableMaxWidth;
+            }
+            else if (box.Words.Count > 0)
             {
                 // calculate the min and max sum for all the words in the box
                 foreach (CssRect word in box.Words)
@@ -1766,7 +1810,9 @@ namespace TheArtOfDev.HtmlRenderer.Core.Dom
             var lastInFlowBox = _boxes.FindLast(b => !b.IsOutOfFlow);
 
             double margin = 0;
-            if (ParentBox != null && ParentBox.Boxes.IndexOf(this) == ParentBox.Boxes.Count - 1 && _parentBox.ActualMarginBottom < 0.1)
+            // A cell's margins don't collapse with its children's, so the last one's is always inside (CSS 2.1 §10.6.7)
+            if (Display == CssConstants.TableCell
+                || ParentBox != null && ParentBox.Boxes.IndexOf(this) == ParentBox.Boxes.Count - 1 && _parentBox.ActualMarginBottom < 0.1)
             {
                 var lastChildBottomMargin = lastInFlowBox.ActualMarginBottom;
                 margin = Height == "auto" ? Math.Max(ActualMarginBottom, lastChildBottomMargin) : lastChildBottomMargin;

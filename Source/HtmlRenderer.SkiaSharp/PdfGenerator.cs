@@ -65,6 +65,17 @@ namespace TheArtOfDev.HtmlRenderer.SkiaSharp
             var marginBottom = (int)Math.Round(config.MarginBottom / PointsPerPixel);
             var contentSize = new RSize(pageWidth - marginLeft - marginRight, pageHeight - marginTop - marginBottom);
 
+            // Nothing can be laid out in a zero area, and a zero height turns pagination off, NaN fails the check as well.
+            // The points are checked too, since rounding the margins to pixels turns NaN into 0.
+            var contentWidth = config.PageSize.Width - config.MarginLeft - config.MarginRight;
+            var contentHeight = config.PageSize.Height - config.MarginTop - config.MarginBottom;
+            if (!(contentWidth > 0) || !(contentHeight > 0) || !(contentSize.Width > 0) || !(contentSize.Height > 0))
+            {
+                throw new ArgumentException(
+                    FormattableString.Invariant($"The margins leave no page area ({contentWidth:0.##} x {contentHeight:0.##} points): page size {config.PageSize.Width:0.##} x {config.PageSize.Height:0.##}, margins left {config.MarginLeft}, right {config.MarginRight}, top {config.MarginTop}, bottom {config.MarginBottom}."),
+                    nameof(config));
+            }
+
             using (var document = SKDocument.CreatePdf(stream, GetMetadata(config)))
             {
                 var pageCount = 0;
