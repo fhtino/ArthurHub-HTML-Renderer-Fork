@@ -31,7 +31,7 @@ namespace HtmlRenderer.SkiaSharp.Test
         [DataRow("fhtino_meteo_367_2026_A.html")]
         [DataRow("fhtino_meteo_367_2026_A_V2.html")]
         [DataRow("fhtino_fonts.html")]
-        [DataRow("fhtino_table_borders.html")]              
+        [DataRow("fhtino_table_borders.html")]
         public async Task MyHtml(string fileName)
         {
             Environment.SetEnvironmentVariable("FHTINO_CHANGE", "1");
@@ -55,7 +55,7 @@ namespace HtmlRenderer.SkiaSharp.Test
             using var rendered = SKBitmap.FromImage(image);
             using var imageData = image.Encode(SKEncodedImageFormat.Png, 100);
 
-            File.WriteAllBytes(Path.Combine(destFolder, $"{fileName}.out.png"), imageData.ToArray());            
+            File.WriteAllBytes(Path.Combine(destFolder, $"{fileName}.out.png"), imageData.ToArray());
         }
 
 
@@ -87,11 +87,31 @@ namespace HtmlRenderer.SkiaSharp.Test
 
 
         [TestMethod]
-        [DataRow("370_2026_L.html")]
-        [DataRow("370_2026_L_zoom_13.html")]
-        public async Task MeteoHtml(string fileName)
+        [DataRow("370_2026_L.html", null)]
+        [DataRow("370_2026_L.html", 1.3)]
+        [DataRow("370_2026_L.html", 1.5)]
+        public async Task MeteoHtml(string fileName, double? fontSizeIncrementFactorFP)
         {
             string html = File.ReadAllText(Path.GetFullPath($@"..\..\..\fhtino_files\meteo\{fileName}"));
+
+            // Font size incement            
+            if (fontSizeIncrementFactorFP != null)
+            {
+                decimal fontSizeIncrementFactor = (decimal)fontSizeIncrementFactorFP.Value;
+                var fontSizeRegex = new System.Text.RegularExpressions.Regex(@"(font-size:)\s*(\d+)(px)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                html = fontSizeRegex.Replace(html,
+                    match =>
+                    {
+                        if (match.Groups.Count != 4) return match.Value;  // This should not happen. This is a safety check.
+
+                        string newFontSize = match.Groups[1].Value +
+                               (decimal.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture)
+                                    * fontSizeIncrementFactor).ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                               match.Groups[3].Value;
+
+                        return newFontSize;
+                    });
+            }
 
             using var image = await HtmlRender.RenderToImageAsync(
                html,
@@ -103,7 +123,7 @@ namespace HtmlRenderer.SkiaSharp.Test
             using var rendered = SKBitmap.FromImage(image);
             using var imageData = image.Encode(SKEncodedImageFormat.Png, 100);
 
-            File.WriteAllBytes(Path.Combine(destFolder, $"{Path.GetFileNameWithoutExtension(fileName)}.HtmlRenderer.png"), imageData.ToArray());
+            File.WriteAllBytes(Path.Combine(destFolder, $"{Path.GetFileNameWithoutExtension(fileName)}.{fontSizeIncrementFactorFP}.HtmlRenderer.png"), imageData.ToArray());
         }
 
     }
