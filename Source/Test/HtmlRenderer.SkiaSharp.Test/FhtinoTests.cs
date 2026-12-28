@@ -34,8 +34,6 @@ namespace HtmlRenderer.SkiaSharp.Test
         [DataRow("fhtino_table_borders.html")]
         public async Task MyHtml(string fileName)
         {
-            Environment.SetEnvironmentVariable("FHTINO_CHANGE", "1");
-
             int maxHeight = 2000;
             int maxWidth = 600;
 
