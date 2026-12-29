@@ -32,6 +32,7 @@ namespace HtmlRenderer.SkiaSharp.Test
         [DataRow("fhtino_meteo_367_2026_A_V2.html")]
         [DataRow("fhtino_fonts.html")]
         [DataRow("fhtino_table_borders.html")]
+        [DataRow("div_font_size.html")]
         public async Task MyHtml(string fileName)
         {
             int maxHeight = 2000;
@@ -45,7 +46,7 @@ namespace HtmlRenderer.SkiaSharp.Test
 
             using var image = await HtmlRender.RenderToImageAsync(
                sampleHtml,
-               SKSizeI.Empty,
+               new SKSizeI(maxWidth, 10),
                new SKSizeI(maxWidth, maxHeight),
                SKColors.White
                );
@@ -110,6 +111,8 @@ namespace HtmlRenderer.SkiaSharp.Test
                         return newFontSize;
                     });
             }
+
+            File.WriteAllText(Path.Combine(destFolder, $"{Path.GetFileNameWithoutExtension(fileName)}.{fontSizeIncrementFactorFP}.HtmlRenderer.html"), html);
 
             using var image = await HtmlRender.RenderToImageAsync(
                html,
