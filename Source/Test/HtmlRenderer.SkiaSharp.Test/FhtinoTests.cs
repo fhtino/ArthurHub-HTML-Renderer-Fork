@@ -36,7 +36,7 @@ namespace HtmlRenderer.SkiaSharp.Test
         public async Task MyHtml(string fileName)
         {
             int maxHeight = 2000;
-            int maxWidth = 600;
+            int maxWidth = 800;
 
             string sourcefullPath = Path.GetFullPath($@"..\..\..\fhtino_files\{fileName}");
             Console.WriteLine(sourcefullPath);
