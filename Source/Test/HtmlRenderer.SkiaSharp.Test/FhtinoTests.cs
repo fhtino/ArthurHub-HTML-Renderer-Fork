@@ -63,6 +63,24 @@ namespace HtmlRenderer.SkiaSharp.Test
         }
 
 
+        [TestMethod]
+        public async Task RenderErrorEvent()
+        {
+            string html = "<html><body><img src='abc.jpg'></body></html>";
+
+            using var image = await HtmlRender.RenderToImageAsync(
+              html,
+              minSize: new SKSizeI(10, 10),
+              maxSize: new SKSizeI(500, 500),
+              backgroundColor: SKColors.White,
+              imageLoad: (sender, args) => { throw new Exception("Fake exception"); /* just to create an error during html parsing that can be catched by renderError */ },
+              renderError: (sender, args) => { Console.WriteLine($"HtmlRender.RenderToImageAsync: Render error: {args.Exception}"); }
+              );
+
+            using var rendered = SKBitmap.FromImage(image);
+            using var imageData = image.Encode(SKEncodedImageFormat.Png, 100);
+        }
+
 
         [TestMethod]
         [DataRow("fhtino_table_align.html")]
@@ -84,19 +102,14 @@ namespace HtmlRenderer.SkiaSharp.Test
             string sampleHtml = File.ReadAllText(sourcefullPath);
             sampleHtml = sampleHtml.Replace("###FILENAME###", fileName);
 
-            var x = new EventHandler<HtmlImageLoadEventArgs>((sender, args) => { throw new Exception("SSSSS"); });
+            //var x = new EventHandler<HtmlImageLoadEventArgs>((sender, args) => { throw new Exception("SSSSS"); /* just to create an error during html parsing that can be catched by renderError */ });
 
             using var image = await HtmlRender.RenderToImageAsync(
                sampleHtml,
                minSize: new SKSizeI(maxWidth, 10),
                maxSize: new SKSizeI(maxWidth, maxHeight),
                backgroundColor: SKColors.White,
-               imageLoad: x,
-               //imageLoad: (url) =>
-               //{
-               //    Console.WriteLine($"HtmlRender.RenderToImageAsync: Loading image from URL: {url}");
-               //    return null;
-               //}
+               //imageLoad: (sender, args) => { throw new Exception("SSSSS"); /* just to create an error during html parsing that can be catched by renderError */ },
                renderError: (sender, args) => { Console.WriteLine($"HtmlRender.RenderToImageAsync: Render error: {args.Exception}"); }
                );
 
