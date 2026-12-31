@@ -2,8 +2,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Text;
 using System.Threading.Tasks;
+using TheArtOfDev.HtmlRenderer.Core.Entities;
+using TheArtOfDev.HtmlRenderer.Core.Utils;
 using TheArtOfDev.HtmlRenderer.SkiaSharp;
 
 namespace HtmlRenderer.SkiaSharp.Test
@@ -22,6 +25,43 @@ namespace HtmlRenderer.SkiaSharp.Test
             destFolder = Path.GetFullPath(@".\fhtino_output");
             Directory.CreateDirectory(destFolder);
         }
+
+
+        [TestMethod]
+        public async Task MissingFont()
+        {
+            string fontFileName = "Caveat-Regular.ttf";
+            string fontFileNameFP = Path.GetFullPath($@"..\..\..\fhtino_files\{fontFileName}");
+
+            SKTypeface typeface = SKTypeface.FromData(SKData.CreateCopy(File.ReadAllBytes(fontFileNameFP)));
+            HtmlRender.AddFontFamily(typeface);
+            HtmlRender.AddFontFamilyMapping("CaveatAlias", "Caveat");
+            HtmlRender.AddFontFamilyMapping(CssConstants.DefaultFont, "Caveat");  // no effect
+
+            string html = """
+                <html>
+                <body>
+                <div style='font-family: Caveat; font-size: 24px'>Hello World</div>
+                <div style='font-family: CaveatAlias; font-size: 24px'>Hello World</div>
+                <div style='font-family: CaveatXYZ; font-size: 24px'>Hello World</div>
+                </body>
+                </html>                
+                """;                
+
+            using var image = await HtmlRender.RenderToImageAsync(
+                html,
+                minSize: new SKSizeI(10, 10),
+                maxSize: new SKSizeI(500, 500),
+                backgroundColor: SKColors.White,
+                renderError: (sender, args) => { Console.WriteLine($"HtmlRender.RenderToImageAsync: Render error: {args.Exception}"); }
+            );
+
+            using var rendered = SKBitmap.FromImage(image);
+            using var imageData = image.Encode(SKEncodedImageFormat.Png, 100);
+
+            File.WriteAllBytes(Path.Combine(destFolder, $"MissingFont.out.png"), imageData.ToArray());
+        }
+
 
 
         [TestMethod]
@@ -44,12 +84,22 @@ namespace HtmlRenderer.SkiaSharp.Test
             string sampleHtml = File.ReadAllText(sourcefullPath);
             sampleHtml = sampleHtml.Replace("###FILENAME###", fileName);
 
+            var x = new EventHandler<HtmlImageLoadEventArgs>((sender, args) => { throw new Exception("SSSSS"); });
+
             using var image = await HtmlRender.RenderToImageAsync(
                sampleHtml,
-               new SKSizeI(maxWidth, 10),
-               new SKSizeI(maxWidth, maxHeight),
-               SKColors.White
+               minSize: new SKSizeI(maxWidth, 10),
+               maxSize: new SKSizeI(maxWidth, maxHeight),
+               backgroundColor: SKColors.White,
+               imageLoad: x,
+               //imageLoad: (url) =>
+               //{
+               //    Console.WriteLine($"HtmlRender.RenderToImageAsync: Loading image from URL: {url}");
+               //    return null;
+               //}
+               renderError: (sender, args) => { Console.WriteLine($"HtmlRender.RenderToImageAsync: Render error: {args.Exception}"); }
                );
+
 
             using var rendered = SKBitmap.FromImage(image);
             using var imageData = image.Encode(SKEncodedImageFormat.Png, 100);

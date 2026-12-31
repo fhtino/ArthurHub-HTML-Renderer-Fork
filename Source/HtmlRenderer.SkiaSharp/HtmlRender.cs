@@ -263,10 +263,12 @@ namespace TheArtOfDev.HtmlRenderer.SkiaSharp
         /// <param name="imageLoad">optional: can be used to overwrite image resolution logic</param>
         /// <returns>the generated image of the html</returns>
         public static async Task<SKImage> RenderToImageAsync(string html, SKSizeI minSize, SKSizeI maxSize, SKColor? backgroundColor = null, CssData cssData = null,
-            EventHandler<HtmlStylesheetLoadEventArgs> stylesheetLoad = null, EventHandler<HtmlImageLoadEventArgs> imageLoad = null)
+            EventHandler<HtmlStylesheetLoadEventArgs> stylesheetLoad = null, EventHandler<HtmlImageLoadEventArgs> imageLoad = null, EventHandler<HtmlRenderErrorEventArgs> renderError = null)
         {
             using (var container = CreateContainer(stylesheetLoad, imageLoad))
             {
+                if (renderError != null) container.RenderError += renderError;
+
                 var finalSize = minSize;
                 if (!string.IsNullOrEmpty(html))
                 {
