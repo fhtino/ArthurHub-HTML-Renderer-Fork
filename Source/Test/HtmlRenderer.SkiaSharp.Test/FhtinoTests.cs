@@ -30,6 +30,10 @@ namespace HtmlRenderer.SkiaSharp.Test
         [TestMethod]
         public async Task MissingFont()
         {
+            var temp = SKTypeface.CreateDefault();
+            var temp2 = SKTypeface.Default;
+            var fontCount = SKFontManager.Default.FontFamilyCount;
+
             string fontFileName = "Caveat-Regular.ttf";
             string fontFileNameFP = Path.GetFullPath($@"..\..\..\fhtino_files\{fontFileName}");
 

@@ -128,10 +128,17 @@ namespace TheArtOfDev.HtmlRenderer.SkiaSharp.Adapters
         /// </summary>
         public float MeasureText(string text)
         {
-            float width = 0;
-            foreach (var run in GetRuns(text))
-                width += Shape(text, run).Width;
-            return width;
+            try
+            {
+                float width = 0;
+                foreach (var run in GetRuns(text))
+                    width += Shape(text, run).Width;
+                return width;
+            }
+            catch (Exception ex)
+            {
+                throw new Exception($"MeasureText_Exception: text=[{text}]", ex);
+            }
         }
 
         /// <summary>
@@ -258,9 +265,17 @@ namespace TheArtOfDev.HtmlRenderer.SkiaSharp.Adapters
         {
             lock (_shapers)
             {
-                if (!_shapers.TryGetValue(typeface.Handle, out var shaper))
-                    _shapers[typeface.Handle] = shaper = new SKShaper(typeface);
-                return shaper;
+                try
+                {
+                    if (!_shapers.TryGetValue(typeface.Handle, out var shaper))
+                        _shapers[typeface.Handle] = shaper = new SKShaper(typeface);
+                    return shaper;
+                }
+                catch (Exception ex)
+                {
+                    string message = $"Failed to create SKShaper for typeface '{typeface?.FamilyName}' with style {typeface?.FontStyle}.";
+                    throw new Exception(message, ex);
+                }
             }
         }
 
